@@ -60,6 +60,7 @@ class LedgerWriter(
                     if (entries.activeRefundIds(row.id).any { it !in selectedIds }) return@withTransaction false
                 }
             } else {
+                for (id in selected) if (db.inbox().withdrawn(id)) return@withTransaction false
                 val refunds = rows.filter { it.kind == Kind.REFUND }.groupBy { it.originalId }
                 for ((id, group) in refunds) {
                     val original = id?.let { entries.find(it) } ?: return@withTransaction false

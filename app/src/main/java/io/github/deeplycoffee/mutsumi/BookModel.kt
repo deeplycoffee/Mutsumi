@@ -49,6 +49,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         }.apply()
     }
 
+    var reviewId by mutableStateOf<String?>(null)
+    val reminder = io.github.deeplycoffee.mutsumi.capture.Reminder(app)
     val capture = io.github.deeplycoffee.mutsumi.capture.CaptureSettings(app)
     private fun <T> observeInbox(query: Inbox.() -> kotlinx.coroutines.flow.Flow<T>) = flow {
         val db = withContext(Dispatchers.IO) { app.database }
@@ -56,12 +58,38 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     }
     val pending = observeInbox { count() }
     val rules = observeInbox { rules() }
-    fun records(limit: Int, pendingOnly: Boolean) = observeInbox { records(System.currentTimeMillis() - RETENTION, limit, pendingOnly) }
+    fun records(limit: Int, pendingOnly: Boolean, filter: Int = 0) = observeInbox {
+        records(System.currentTimeMillis() - RETENTION, limit, pendingOnly, filter, reviewId)
+    }
+    fun matches(row: Candidate, minor: Long) = observeInbox { matches(row.id, minor) }
+    fun originals(row: Candidate, search: String, limit: Int) = observeInbox {
+        originals(row.localTime.toLocalDate().toString(), search, limit)
+    }
+    suspend fun remaining(row: EntryRow) = withContext(Dispatchers.IO) {
+        row.minor - app.database.entries().refunded(row.id)
+    }
+    suspend fun refund(row: EntryRow, amount: Money, date: java.time.LocalDate, id: String): Boolean {
+        require(date.toString() >= row.bookDate && date <= java.time.LocalDate.now())
+        val db = withContext(Dispatchers.IO) { app.database }
+        val request = io.github.deeplycoffee.mutsumi.ledger.Request(id,
+            io.github.deeplycoffee.mutsumi.ledger.Kind.REFUND, amount, row.account, originalId = row.id,
+            note = row.note, date = date)
+        return LedgerWriter(db).save(request).also { if (it) invalidateHistory() }
+    }
+    suspend fun merge(row: Candidate, target: String, minor: Long? = row.minor) = withContext(Dispatchers.IO) {
+        app.database.merge(row, target, minor).also { if (it) reminder.dismiss(row.id) }
+    }
+    suspend fun undo(row: Candidate): Boolean {
+        val db = withContext(Dispatchers.IO) { app.database }
+        return db.undo(row).also { if (it) invalidateHistory() }
+    }
     suspend fun clearRecords() = withContext(Dispatchers.IO) { app.database.inbox().clear(Long.MAX_VALUE) }
     suspend fun removeRule(rule: MerchantRule) = withContext(Dispatchers.IO) { app.database.inbox().remove(rule) }
-    suspend fun resolve(row: Candidate, money: Money?, account: String, category: String?, remember: Boolean): Boolean {
+    suspend fun resolve(row: Candidate, money: Money?, account: String, category: String?, remember: Boolean,
+        originalId: String?, compared: List<String>): Boolean {
         val db = withContext(Dispatchers.IO) { app.database }
-        val changed = db.resolve(row, money, account, category, remember)
+        val changed = db.resolve(row, money, account, category, remember, originalId, compared)
+        if (changed) reminder.dismiss(row.id)
         if (changed && money != null) invalidateHistory()
         return changed
     }

@@ -2,32 +2,79 @@ package io.github.deeplycoffee.mutsumi.data
 
 import androidx.room.*
 import io.github.deeplycoffee.mutsumi.capture.*
-import io.github.deeplycoffee.mutsumi.ledger.*
 import kotlinx.coroutines.flow.Flow
-import java.time.*
 
-@Entity(tableName = "candidate")
+@Entity(tableName = "event_link")
+data class EventLink(@PrimaryKey val eventId: String, val candidateId: String)
+
+@Entity(tableName = "decision", indices = [Index("entryId")], primaryKeys = ["candidateId", "revision"])
+data class Decision(val candidateId: String, val revision: Int, val action: String,
+    val entryId: String?, val decidedAt: Long = System.currentTimeMillis())
+
+@Entity(tableName = "candidate", indices = [Index("orderId", unique = true), Index("entryId")])
 data class Candidate(
     @PrimaryKey val id: String, val source: Source, val time: Long, val zone: String,
     val received: Long, val minor: Long?, val merchant: String?, val version: Int,
     val category: String?, val state: String = "待确认", val entryId: String? = null,
-    val visible: Boolean = true
+    val visible: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val refund: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val revision: Int = 0,
+    val orderId: String? = null
 )
 
 @Entity(tableName = "merchant_rule")
 data class MerchantRule(@PrimaryKey val merchant: String, val category: String)
 
+private const val RELATED = """e.book='personal' AND e.currency='CNY' AND e.voided=0
+    AND e.kind=CASE WHEN c.refund THEN 'REFUND' ELSE 'EXPENSE' END
+    AND e.createdAt BETWEEN c.time-120000 AND c.time+120000
+    AND (e.dated=0 OR e.bookDate=date(e.createdAt/1000,'unixepoch','localtime'))
+    AND NOT EXISTS (SELECT 1 FROM candidate x WHERE x.entryId=e.id
+        AND x.source=c.source AND x.orderId<>c.orderId)"""
+
+private const val MATCH = """ FROM entry e JOIN candidate c ON c.id=:id
+    WHERE e.minor=:minor AND """ + RELATED + """
+    ORDER BY (c.merchant IS NOT NULL AND instr(e.note,c.merchant)>0) DESC,
+        (e.account=CASE c.source WHEN 'Bank' THEN 'bank' ELSE lower(c.source) END) DESC,
+        ABS(e.createdAt-c.time),e.id"""
+
+data class Refundable(@Embedded val entry: EntryRow, val remaining: Long)
+
 @Dao
 interface Inbox {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(row: Candidate): Long
+    @Insert suspend fun log(decision: Decision)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun link(event: EventLink)
+    @Query("SELECT * FROM candidate WHERE id=:id OR orderId=:id LIMIT 1")
+    suspend fun byOrder(id: String): Candidate?
+    @Query("SELECT * FROM candidate WHERE id=COALESCE((SELECT candidateId FROM event_link WHERE eventId=:id),:id)")
+    suspend fun byEvent(id: String): Candidate?
+    @Query("SELECT COUNT(*) FROM candidate WHERE entryId=:id")
+    suspend fun linked(id: String): Int
+    @Query("SELECT EXISTS(SELECT 1 FROM decision WHERE entryId=:id AND action='撤回入账')")
+    suspend fun withdrawn(id: String): Boolean
+    @Query("SELECT e.*" + MATCH)
+    fun matches(id: String, minor: Long): Flow<List<EntryRow>>
+    @Query("SELECT e.id" + MATCH)
+    suspend fun matchIds(id: String, minor: Long): List<String>
+    @Query("""SELECT e.*,e.minor-COALESCE((SELECT SUM(r.minor) FROM entry r WHERE
+        r.originalId=e.id AND r.voided=0 AND r.kind='REFUND'),0) AS remaining FROM entry e
+        WHERE e.book='personal' AND e.currency='CNY' AND e.kind='EXPENSE' AND e.voided=0
+        AND e.bookDate<=:date AND remaining>0 AND (e.note LIKE '%' || :search || '%' OR e.bookDate LIKE '%' || :search || '%')
+        ORDER BY e.bookDate DESC,e.createdAt DESC,e.id LIMIT :limit""")
+    fun originals(date: String, search: String, limit: Int): Flow<List<Refundable>>
     @Update suspend fun update(row: Candidate)
     @Query("SELECT * FROM candidate WHERE id=:id")
     suspend fun find(id: String): Candidate?
     @Query("SELECT count(*) FROM candidate WHERE state='待确认'")
     fun count(): Flow<Int>
-    @Query("SELECT * FROM candidate WHERE (:pendingOnly=0 OR state='待确认') AND (state='待确认' OR (visible=1 AND received>=:since)) ORDER BY received DESC LIMIT :limit")
-    fun records(since: Long, limit: Int, pendingOnly: Boolean): Flow<List<Candidate>>
+    @Query("""SELECT c.* FROM candidate c WHERE (:pendingOnly=0 OR c.state='待确认')
+        AND (c.state='待确认' OR (c.visible=1 AND c.received>=:since))
+        AND (:filter=0 OR (:filter=2 AND c.minor IS NULL) OR (:filter=3 AND c.refund=1)
+          OR (:filter=1 AND EXISTS (SELECT 1 FROM entry e WHERE e.minor=c.minor AND """ + RELATED + """)))
+        ORDER BY (c.id=:focus) DESC,c.received DESC,c.id LIMIT :limit""")
+    fun records(since: Long, limit: Int, pendingOnly: Boolean, filter: Int = 0, focus: String? = null): Flow<List<Candidate>>
     @Query("UPDATE candidate SET visible=0, merchant=NULL WHERE state!='待确认' AND received<:before AND visible=1")
     suspend fun clear(before: Long)
     @Query("SELECT * FROM merchant_rule ORDER BY merchant")
@@ -40,38 +87,3 @@ interface Inbox {
 }
 
 const val RETENTION = 30L * 86400000
-
-suspend fun BookDatabase.receive(payment: Payment, now: Long = System.currentTimeMillis()) = withTransaction {
-    val queue = inbox()
-    queue.clear(now - RETENTION)
-    val old = queue.find(payment.id)
-    if (old != null) {
-        if (old.state == "待确认" && old.minor == null && payment.minor != null) {
-            queue.update(old.copy(minor = payment.minor))
-        }
-        return@withTransaction
-    }
-    val category = payment.merchant?.let { queue.category(it) }?.takeIf { choices().find(it)?.archived == false }
-    queue.insert(Candidate(payment.id, payment.source, payment.time, payment.zone, now,
-        payment.minor, payment.merchant, payment.version, category))
-}
-
-suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String,
-    category: String?, rememberShop: Boolean) = withTransaction {
-    val queue = inbox()
-    if (row.state != "待确认" || queue.find(row.id) != row) return@withTransaction false
-    if (amount == null) {
-        queue.update(row.copy(state = "已忽略"))
-    } else {
-        require(amount.currency == "CNY")
-        val id = "notice-" + row.id
-        val time = Instant.ofEpochMilli(row.time).atZone(ZoneId.of(row.zone))
-        val request = Request(id, Kind.EXPENSE, amount, account, category = category,
-            note = listOfNotNull(row.merchant, row.source.title).joinToString(" · "))
-        check(LedgerWriter(this) { time }.save(request))
-        queue.update(row.copy(state = "已确认", entryId = id))
-        if (rememberShop && row.merchant != null && category != null)
-            queue.put(MerchantRule(row.merchant, category))
-    }
-    true
-}

@@ -40,6 +40,7 @@ internal fun History(
 ) {
     val colors = MaterialTheme.colorScheme
     val today = remember { LocalDate.now() }
+    var refund by remember { mutableStateOf<io.github.deeplycoffee.mutsumi.data.EntryRow?>(null) }
     var monthText by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
     var selectedDate by rememberSaveable { mutableStateOf<String?>(null) }
     var mode by rememberSaveable { mutableStateOf("周历") }
@@ -244,7 +245,8 @@ internal fun History(
                         selectionMode = selecting, selected = entry.id in selectedIds,
                         onClick = if (selecting && !entry.voided) ({
                             selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
-                        }) else if (entry.voided && !selecting) ({ restoreId = entry.id }) else null)
+                        }) else if (entry.voided && !selecting) ({ restoreId = entry.id })
+                        else if (!display.privateMode && !selecting && entry.kind == Kind.EXPENSE) ({ refund = entry }) else null)
                 }
             }
             if (display.artwork && entries.isNotEmpty() && !model.historyHasMore && !selecting) item {
@@ -257,6 +259,9 @@ internal fun History(
         }
     }
 
+    if (!display.privateMode) refund?.let { row ->
+        RefundDialog(model, row) { refund = null; actionMessage = it }
+    }
     restoreId?.let { id ->
         AlertDialog(onDismissRequest = { restoreId = null }, title = { Text("恢复这笔流水？") },
             text = { Text("恢复后将重新计入余额与汇总，退款需先恢复原消费。") },

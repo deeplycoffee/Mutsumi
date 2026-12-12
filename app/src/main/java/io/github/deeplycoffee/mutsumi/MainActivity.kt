@@ -18,10 +18,22 @@ class BookApplication : Application() {
 }
 
 class MainActivity : ComponentActivity() {
+    private val model by viewModels<BookModel>()
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        openReview(intent)
+    }
+
+    private fun openReview(intent: android.content.Intent) {
+        if (intent.action == io.github.deeplycoffee.mutsumi.capture.REVIEW)
+            model.reviewId = intent.data?.schemeSpecificPart?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val model by viewModels<BookModel>()
+        if (savedInstanceState == null) openReview(intent)
         setContent {
             val hidden = model.display.privateMode
             val dark = model.display.dark ?: isSystemInDarkTheme()

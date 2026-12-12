@@ -10,6 +10,8 @@ M05 由 feature/entry/Draft 组织草稿和金额校验，QuickFields 管理选�
 
 M07 使用 app 主源集 capture/PaymentService 接收通知，capture/Payment 负责来源及模板匹配。data/Inbox 持久化结构化候选和商家规则。BookModel 向 ui/Automation 和 ui/InboxPage 提供查询与确认入口。确认走 LedgerWriter，首页通过 Room 订阅待确认数。通知服务不持有页面，不轮询。保留独立 debug 探针。Room v5，无新增依赖或模块。
 
+M08 的 data/Reconcile.kt 在 Room v6 事务中处理事件映射、重复对照、撤回及退款关联。data/Inbox.kt 负责查询和结构化决策记录。ui/Reconciliation.kt 承载对照卡与退款选择。capture/Reminder.kt 仅发通用提示，点击通过 MainActivity 把待办置顶，保留未完成的快记草稿。没有后台直接入账或新增外部依赖。
+
 M06 将历史查询放在 data/History.kt 与 Room 的 HistoryDao；40 笔分页、日汇总与月份标记在同一数据库事务读取，查询按日期、时间与 ID 稳定排序。ui/HistoryPage 将列表、周历、月历和组合筛选保持为同一 HistoryFilter，ui/EntriesPage 继续放置交易行和封面组件。撤销与恢复由 LedgerWriter 原子改写 entry.voided，posting 永不删除；月报、余额、退款校验都排除已撤销记录。Room 升至 v4，只新增默认 false 的状态列并保存 v3 加密快照；没有新模块、依赖或后台常驻任务。
 
 M04 的 ui/OverviewPage 按所选年月和明细类型订阅 BookModel.report。data/Months 用 Room 失效通知触发查询，在同一只读事务中取分录汇总、预算和稳定排序的交易行。总览取三笔，点数字按分录角色筛选，明细按 50 笔递增加载。M06 历史页在 data/HistoryDao 分页，金额和日期汇总与筛选口径一致，具体行为见上文及 [M06 验收](M06.md)。ledger/MonthlyTotals 负责结余、预算余额和用量，金额以分计算，浮点只供进度条绘制。预算和交易共用输入面板，预算设置不生成交易。Room 迁移见[数据契约](DATABASE.md)，androidTest 单独读取历史 schema，无运行时依赖变动。

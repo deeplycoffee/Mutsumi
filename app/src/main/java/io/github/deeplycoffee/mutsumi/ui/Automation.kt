@@ -128,8 +128,23 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 }
                 HorizontalDivider()
             }
-            Text("仅匹配已打开来源的人民币支出模板。前台支付或隐藏通知可能漏记，三个渠道均待真机验证。",
+            Text("仅匹配已打开来源的人民币支出与退款模板。前台支付或隐藏通知可能漏记，三个渠道均待真机验证。",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val reminder = model.reminder
+            var remind by remember { mutableStateOf(reminder.enabled) }
+            val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+            ) { allowed ->
+                reminder.enabled = allowed
+                remind = allowed
+                if (!allowed) message = "系统提醒未开启，仍可在待确认中核对"
+            }
+            Option("逐笔提醒", if (remind && !reminder.available()) "系统已关闭提醒，请在系统设置中开启"
+                else "仅提示有待办，锁屏隐藏详情", remind) {
+                if (it && android.os.Build.VERSION.SDK_INT >= 33)
+                    launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                else { reminder.enabled = it; remind = it }
+            }
             SectionLabel("商家分类")
             if (rules.isEmpty()) Text("确认时可记住分类，仅对后续提醒生效。", style = MaterialTheme.typography.bodyMedium)
             rules.forEach { rule ->
@@ -143,6 +158,24 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton({ records = true }, Modifier.weight(1f)) { Text("识别记录") }
                 Button({ sample = Source.WeChat }, Modifier.weight(1f)) { Text("测试识别") }
+            }
+            val checks by ChannelCheck.results.collectAsState()
+            if (checks.isNotEmpty()) {
+                var expired by remember { mutableStateOf(ChannelCheck.expired()) }
+                LaunchedEffect(checks) {
+                    while (!ChannelCheck.expired()) kotlinx.coroutines.delay(1000)
+                    expired = true
+                }
+                SectionLabel(if (expired) "检测已结束" else "检测中 · 5 分钟内有效")
+                checks.forEach { (source, result) -> Text(source.title + " · " + result) }
+                Text("只在内存显示检测结果，正常识别仍会生成待确认项。", style = MaterialTheme.typography.bodyMedium)
+                TextButton({ ChannelCheck.finish() }) { Text("结束并清除") }
+            } else if (granted && enabled && connected) {
+                TextButton({
+                    val sources = Source.entries.filter { settings.enabled(it) }
+                    if (sources.isEmpty()) message = "请先开启一个支付来源"
+                    else { message = null; ChannelCheck.start(sources) }
+                }) { Text("检测真实通知 · 5 分钟") }
             }
             message?.let { Text(it) }
             Spacer(Modifier.height(Section))

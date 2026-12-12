@@ -35,7 +35,7 @@ interface HistoryDao {
         AND (:account IS NULL OR e.account=:account OR e.destination=:account)
         AND (:category IS NULL OR COALESCE(e.category, (SELECT category FROM entry WHERE id=e.originalId))=:category)
         AND (:text='' OR e.note LIKE '%' || :text || '%' ESCAPE '\')
-        AND (:showVoided=1 OR e.voided=0)
+        AND (e.voided=0 OR (:showVoided=1 AND NOT EXISTS (SELECT 1 FROM decision WHERE entryId=e.id AND action='撤回入账')))
         ORDER BY e.bookDate DESC, e.createdAt DESC, e.id DESC LIMIT :limit OFFSET :offset
     """)
     suspend fun page(
@@ -54,7 +54,7 @@ interface HistoryDao {
         AND (:account IS NULL OR e.account=:account OR e.destination=:account)
         AND (:category IS NULL OR COALESCE(e.category, (SELECT category FROM entry WHERE id=e.originalId))=:category)
         AND (:text='' OR e.note LIKE '%' || :text || '%' ESCAPE '\')
-        AND (:showVoided=1 OR e.voided=0)
+        AND (e.voided=0 OR (:showVoided=1 AND NOT EXISTS (SELECT 1 FROM decision WHERE entryId=e.id AND action='撤回入账')))
         GROUP BY e.bookDate ORDER BY e.bookDate DESC
     """)
     suspend fun days(

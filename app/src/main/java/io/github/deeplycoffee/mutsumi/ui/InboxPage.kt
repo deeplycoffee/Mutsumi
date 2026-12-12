@@ -33,6 +33,8 @@ internal fun Peek() {
 
 @Composable
 internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Unit) {
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var undo by remember { mutableStateOf<Candidate?>(null) }
     var pending by rememberSaveable { mutableStateOf(initialPending) }
     var limit by rememberSaveable { mutableIntStateOf(30) }
     var selected by remember { mutableStateOf<Candidate?>(null) }
@@ -40,44 +42,74 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Un
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val hidden = model.display.privateMode
-    val records by remember(pending, limit) {
-        model.records(limit + 1, pending).catch { message = "读取失败，请返回重试" }
+    val records by remember(pending, limit, filter) {
+        model.records(limit + 1, pending, filter).catch { message = "读取失败，请返回重试" }
     }.collectAsState(null)
     val rows = records.orEmpty()
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
-            SubHeader(if (pending) "待确认" else "识别记录", back)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ pending = !pending; limit = 30 }) { Text(if (pending) "查看全部" else "只看待确认") }
-                Spacer(Modifier.weight(1f))
-                if (!pending) TextButton({ clear = true }) { Text("清空已处理记录") }
+                Box(Modifier.weight(1f)) { SubHeader(if (pending) "待确认" else "识别记录", back) }
+                TextButton({ pending = !pending; limit = 30; filter = 0 }) { Text(if (pending) "识别记录" else "待确认") }
             }
+            if (pending) Row {
+                listOf("全部", "疑似重复", "待补全", "退款").forEachIndexed { i, name ->
+                    val colors = MaterialTheme.colorScheme
+                    TextButton({ filter = i; limit = 30 }, Modifier.weight(if (i == 1) 1.4f else 1f),
+                        contentPadding = PaddingValues(2.dp), colors = ButtonDefaults.textButtonColors(
+                            containerColor = if (filter == i) colors.primary else colors.surfaceContainer,
+                            contentColor = if (filter == i) colors.onPrimary else colors.onSurface)) { Text(name) }
+                }
+            } else TextButton({ clear = true }) { Text("清空已处理记录") }
             if (model.display.artwork && rows.isNotEmpty()) Peek()
-            SectionLabel(if (pending) "待确认金额不计入预算" else "近 30 天及全部待确认")
+            if (!pending) SectionLabel("近 30 天及全部待确认")
             message?.let { Text(it) }
-            if (records != null && rows.isEmpty()) Text(if (pending) "已全部核对" else "暂无识别记录", Modifier.padding(Margin))
+            if (records != null && rows.isEmpty()) Text(if (filter != 0) "没有符合条件的提醒" else if (pending) "已全部核对" else "暂无识别记录", Modifier.padding(Margin))
         }
         items(rows.take(limit), key = { it.id }) { row ->
-            Surface(Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = MaterialTheme.shapes.large,
+            val kind = if (row.refund) "退款" else "支出"
+            val matches by key(row.minor, row.state, hidden) {
+                if (row.state == "待确认" && row.minor != null && !hidden)
+                    remember { model.matches(row, row.minor).catch { message = "比对失败，请重新核对" } }.collectAsState(emptyList())
+                else remember { mutableStateOf(emptyList<EntryRow>()) }
+            }
+            if (matches.isNotEmpty()) {
+                Comparison(model, row, matches, { selected = row }) { message = it }
+            } else Surface(Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text(row.source.title + "  ·  " + stamp(row.time, row.zone), style = MaterialTheme.typography.labelMedium)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (hidden) "支出" else row.merchant ?: "支出", Modifier.weight(1f))
-                        MoneyText(row.minor?.let { yuan(it, hidden) } ?: "待补全", false)
+                        Text(if (hidden) kind else row.merchant ?: kind, Modifier.weight(1f))
+                        MoneyText(row.minor?.let { yuan(it, hidden) } ?: "待补全", row.refund)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("支出模板 v${row.version}  ·  " + if (row.minor == null) "金额隐藏" else "成功扣款提醒",
-                            modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (row.state == "待确认") {
-                            if (hidden) Text("关闭隐私模式后核对")
-                            else FilledTonalButton({ selected = row }) { Text("核对") }
-                        } else Text(row.state, color = MaterialTheme.colorScheme.primary)
+                        Text("$kind · " + when {
+                            row.state != "待确认" -> row.state
+                            row.minor == null -> "金额隐藏"
+                            row.refund -> "待关联原消费"
+                            else -> "待确认 · 未计入预算"
+                        }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        if (hidden) Text("隐私模式")
+                        else if (row.state == "待确认") FilledTonalButton({ selected = row }) { Text("核对") }
+                        else TextButton({ undo = row }) { Text("撤回决定") }
                     }
                 }
             }
         }
         if (rows.size > limit) item { TextButton({ limit += 30 }) { Text("加载更多") } }
+    }
+    if (!hidden) undo?.let { row ->
+        AlertDialog(onDismissRequest = { undo = null }, title = { Text("退回待确认？") },
+            text = { Text(if (row.entryId == null || row.state == "已合并") "保留原有流水，余额不变。"
+                else "同时撤销这笔流水，重新计算余额与预算。商家规则保留。") },
+            confirmButton = { TextButton({
+                undo = null
+                scope.launch {
+                    message = if (runCatching { model.undo(row) }.getOrDefault(false)) "已退回待确认"
+                    else "请先撤回合并或退款，并检查流水是否已撤销"
+                }
+            }) { Text("撤回") } }, dismissButton = { TextButton({ undo = null }) { Text("返回") } })
     }
     if (clear) AlertDialog(onDismissRequest = { clear = false }, title = { Text("清空已处理记录？") },
         text = { Text("保留待确认项目、流水和防重关联。") },
@@ -102,16 +134,26 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var original by remember { mutableStateOf<Refundable?>(null) }
+    val minor = runCatching { Money.parse(amount).minor }.getOrNull()
+    val matches by key(minor) {
+        if (minor == null) remember { mutableStateOf<List<EntryRow>?>(emptyList()) }
+        else remember { model.matches(row, minor).catch { error = "比对失败，请返回重试" } }.collectAsState(null)
+    }
     fun submit(ignore: Boolean) {
         if (busy) return
         val money = if (ignore) null else runCatching { Money.parse(amount) }.getOrNull()
-        if (!ignore && (money == null || account == null)) {
+        if (!ignore && row.refund && (original == null || money == null || money.minor > original!!.remaining)) {
+            error = "请选择原消费，退款不能超过可退金额"
+            return
+        }
+        if (!ignore && (money == null || (!row.refund && account == null))) {
             error = "请选择账户，并输入有效金额"
             return
         }
         busy = true
         scope.launch {
-            runCatching { model.resolve(row, money, account.orEmpty(), category, rule) }
+            runCatching { model.resolve(row, money, account.orEmpty(), category, rule, original?.entry?.id, matches.orEmpty().map { it.id }) }
                 .onSuccess { close(if (!it) "记录已变化，请重新核对" else if (ignore) "已忽略" else "已记入流水") }
                 .onFailure { error = "未保存，请检查账户和分类后重试"; busy = false }
         }
@@ -120,17 +162,32 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(row.source.title + " · " + stamp(row.time, row.zone))
-                Text("请先核对是否已手记或收到其他渠道提醒。", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(amount, { amount = it.take(18) }, label = { Text("支出金额（元）") },
+                if (!matches.isNullOrEmpty()) {
+                    Text("分别保留将新增一笔，以下流水仍保留")
+                    matches.orEmpty().forEach { match ->
+                        Text(match.summary(model), style = MaterialTheme.typography.bodyMedium)
+                        if (row.minor != minor) TextButton({
+                            busy = true
+                            scope.launch {
+                                if (runCatching { model.merge(row, match.id, minor) }.getOrDefault(false)) close("已合并，余额不变")
+                                else { error = "记录已变化，请重新核对"; busy = false }
+                            }
+                        }, enabled = !busy) { Text("合并到这笔 · 余额不变") }
+                    }
+                }
+                OutlinedTextField(amount, { amount = it.take(18) }, label = { Text(if (row.refund) "退款金额（元）" else "支出金额（元）") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                HistoryPicker("账户", accounts.find { it.id == account }?.name ?: "请选择",
-                    accounts.map { it.name to it.id }) { account = it }
-                HistoryPicker("分类", categories.find { it.id == category }?.name ?: "未分类",
-                    listOf("未分类" to null) + categories.map { it.name to it.id }) { category = it }
-                if (category != null && row.merchant != null) Option("记住商家分类", "仅用于之后的提醒", rule) { rule = it }
+                if (row.refund) OriginalPicker(model, row, original) { original = it }
+                else {
+                    HistoryPicker("账户", accounts.find { it.id == account }?.name ?: "请选择",
+                        accounts.map { it.name to it.id }) { account = it }
+                    HistoryPicker("分类", categories.find { it.id == category }?.name ?: "未分类",
+                        listOf("未分类" to null) + categories.map { it.name to it.id }) { category = it }
+                    if (category != null && row.merchant != null) Option("记住商家分类", "仅用于之后的提醒", rule) { rule = it }
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 TextButton({ submit(true) }, enabled = !busy) { Text("忽略此提醒") }
             }
-        }, confirmButton = { Button({ submit(false) }, enabled = !busy) { Text("确认入账") } },
+        }, confirmButton = { Button({ submit(false) }, enabled = !busy && matches != null) { Text(if (!matches.isNullOrEmpty()) "分别保留" else "确认入账") } },
         dismissButton = { TextButton({ close(null) }, enabled = !busy) { Text("返回") } })
 }

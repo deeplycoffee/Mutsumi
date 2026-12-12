@@ -32,6 +32,27 @@ class CaptureSettings(private val context: Context) {
     fun gap(value: Boolean) = prefs.edit { putBoolean("gap", value) }
 }
 
+// A short, opt-in, in-process check. Never pass notification strings to the diagnostic UI.
+object ChannelCheck {
+    private val status = MutableStateFlow<Map<Source, String>>(emptyMap())
+    val results: kotlinx.coroutines.flow.StateFlow<Map<Source, String>> = status
+    private var deadline = 0L
+
+    fun start(sources: List<Source>) {
+        deadline = android.os.SystemClock.elapsedRealtime() + 300_000
+        status.value = sources.associateWith { "等待通知" }
+    }
+
+    fun finish() { status.value = emptyMap() }
+
+    fun expired() = android.os.SystemClock.elapsedRealtime() >= deadline
+
+    fun record(source: Source, outcome: String) {
+        if (source !in status.value || expired() || status.value[source] == "已匹配模板") return
+        status.value = status.value + (source to outcome)
+    }
+}
+
 class PaymentService : NotificationListenerService() {
     companion object {
         val connected = MutableStateFlow(false)
@@ -52,20 +73,26 @@ class PaymentService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val source = Source.entries.find { it.appId == sbn.packageName } ?: return
         if (!connected.value || !settings.enabled() || !settings.enabled(source)) return
+        ChannelCheck.record(source, "收到通知 · 已过滤消息或摘要")
         val n = sbn.notification
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0 ||
             n.category in listOf(Notification.CATEGORY_MESSAGE, Notification.CATEGORY_PROMO) ||
             n.extras.containsKey(Notification.EXTRA_MESSAGES)) return
+        ChannelCheck.record(source, "收到通知 · 缺少标题或正文")
         val title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
         val body = (n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: return
+        ChannelCheck.record(source, "收到通知 · 未匹配模板")
         val payment = PaymentParser.parse(source, sbn.key, n.`when`.takeIf { it > 0 } ?: sbn.postTime,
             title, body) ?: return
+        ChannelCheck.record(source, "已匹配模板")
         scope.launch {
             try {
                 if (!connected.value || !settings.enabled() || !settings.enabled(source) || !settings.granted()) return@launch
                 check(getSystemService(UserManager::class.java).isUserUnlocked)
-                (application as BookApplication).database.receive(payment)
+                (application as BookApplication).database.receive(payment)?.let { row ->
+                    runCatching { Reminder(this@PaymentService).post(row.id) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

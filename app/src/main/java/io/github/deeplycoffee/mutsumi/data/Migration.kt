@@ -76,3 +76,20 @@ internal fun upgradeToInbox(context: Context, name: String) = object : Migration
         db.execSQL("CREATE TABLE merchant_rule(merchant TEXT NOT NULL PRIMARY KEY, category TEXT NOT NULL)")
     }
 }
+
+internal fun upgradeToDecisions(context: Context, name: String) = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        if (db.version == 5) snapshot(context, name, 5)
+        db.execSQL("CREATE INDEX index_entry_createdAt ON entry(createdAt)")
+        db.execSQL("ALTER TABLE candidate ADD COLUMN refund INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE candidate ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE candidate ADD COLUMN orderId TEXT")
+        db.execSQL("CREATE UNIQUE INDEX index_candidate_orderId ON candidate(orderId)")
+        db.execSQL("CREATE INDEX index_candidate_entryId ON candidate(entryId)")
+        db.execSQL("CREATE TABLE event_link(eventId TEXT NOT NULL PRIMARY KEY, candidateId TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE decision(candidateId TEXT NOT NULL, revision INTEGER NOT NULL, action TEXT NOT NULL, " +
+            "entryId TEXT, decidedAt INTEGER NOT NULL, PRIMARY KEY(candidateId,revision))")
+        db.execSQL("CREATE INDEX index_decision_entryId ON decision(entryId)")
+        db.execSQL("INSERT INTO decision SELECT id,0,state,entryId,received FROM candidate WHERE state!='待确认'")
+    }
+}

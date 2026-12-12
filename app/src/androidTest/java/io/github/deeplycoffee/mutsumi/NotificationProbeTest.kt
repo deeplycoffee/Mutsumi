@@ -17,6 +17,28 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
 class NotificationProbeTest {
+    @Test fun reviewReminderIsPrivateAndDoesNotContainPaymentFields() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("probe") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val reminder = io.github.deeplycoffee.mutsumi.capture.Reminder(context)
+        val before = reminder.enabled
+        val id = "a".repeat(64)
+        try {
+            reminder.enabled = true
+            reminder.post(id)
+            android.os.SystemClock.sleep(500)
+            val notice = manager.activeNotifications.single { it.tag == id }.notification
+            assertEquals(Notification.VISIBILITY_SECRET, notice.visibility)
+            assertEquals("有一笔记录待核对", notice.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            assertEquals("核对与分类", notice.actions.single().title.toString())
+            assertNotNull(notice.contentIntent)
+        } finally {
+            reminder.dismiss(id)
+            reminder.enabled = before
+        }
+    }
+
     @Test fun paymentListenerConnectsRevokesAndReconnects() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("probe") == "true")
         val runner = InstrumentationRegistry.getInstrumentation()

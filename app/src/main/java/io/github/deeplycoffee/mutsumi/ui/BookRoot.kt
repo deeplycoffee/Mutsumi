@@ -25,7 +25,10 @@ internal fun BookRoot(model: BookModel) {
     BookTheme(display.dark) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding()) {
-                if (model.editing) {
+                if (model.reviewId != null) {
+                    BackHandler { model.reviewId = null }
+                    key(model.reviewId) { InboxPage(model, true) { model.reviewId = null } }
+                } else if (model.editing) {
                     BackHandler { model.edit(false) }
                     EntryPanel(model)
                 } else {

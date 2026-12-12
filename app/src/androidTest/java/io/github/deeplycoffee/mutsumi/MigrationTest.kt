@@ -21,6 +21,8 @@ class MigrationTest {
 
     @Test fun encryptedV4PreservesHistory() = reconcile(4)
 
+    @Test fun encryptedV5PreservesDecisions() = reconcile(5)
+
     private fun reconcile(version: Int) = runBlocking {
         System.loadLibrary("sqlcipher")
         val runner = InstrumentationRegistry.getInstrumentation()
@@ -52,6 +54,10 @@ class MigrationTest {
                     db.execSQL("INSERT INTO entry(id,kind,minor,currency,account,createdAt,zoneId,bookDate,voided) VALUES('void','EXPENSE',500,'CNY','cash',2,'UTC','2026-12-02',1)")
                     db.execSQL("INSERT INTO posting VALUES('void',0,'ACCOUNT','cash',-500),('void',1,'EXPENSE',NULL,500)")
                 }
+                if (version == 5) {
+                    db.execSQL("INSERT INTO candidate VALUES('paid','WeChat',1,'UTC',1,2800,NULL,1,NULL,'已确认','old',1)," +
+                        "('skip','Bank',2,'UTC',2,2800,NULL,1,NULL,'已忽略',NULL,1)")
+                }
                 db.version = version
             }
             val upgraded = BookDatabase.open(context, name)
@@ -67,6 +73,11 @@ class MigrationTest {
                 val history = HistoryFilter(month = "2026-12")
                 assertEquals(2800L, upgraded.history().days(history.start, history.end, history.kind,
                     history.account, history.category, history.text, history.showVoided).sumOf { it.expense })
+                if (version == 5) {
+                    assertEquals("old", upgraded.inbox().find("paid")!!.entryId)
+                    assertEquals("已忽略", upgraded.inbox().find("skip")!!.state)
+                    assertEquals(0, upgraded.inbox().count().first())
+                }
                 assertFalse(LedgerWriter(upgraded).save(original))
             } finally {
                 upgraded.close()

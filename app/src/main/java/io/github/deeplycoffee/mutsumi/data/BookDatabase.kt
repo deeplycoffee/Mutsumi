@@ -6,7 +6,7 @@ import io.github.deeplycoffee.mutsumi.ledger.*
 import kotlinx.coroutines.flow.Flow
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
-@Entity(tableName = "entry", indices = [Index("originalId"), Index("book", "currency", "bookDate", "createdAt", "id")])
+@Entity(tableName = "entry", indices = [Index("originalId"), Index("createdAt"), Index("book", "currency", "bookDate", "createdAt", "id")])
 data class EntryRow(
     @PrimaryKey val id: String,
     val kind: Kind,
@@ -76,7 +76,8 @@ interface Entries {
     @Insert suspend fun insert(lines: List<PostingRow>)
 }
 
-@Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class, Candidate::class, MerchantRule::class], version = 5, exportSchema = true)
+@Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class, Candidate::class, MerchantRule::class,
+    Decision::class, EventLink::class], version = 6, exportSchema = true)
 abstract class BookDatabase : RoomDatabase() {
     abstract fun entries(): Entries
     abstract fun choices(): Choices
@@ -90,7 +91,8 @@ abstract class BookDatabase : RoomDatabase() {
             val secret = DatabaseKey(context, name).load()
             return Room.databaseBuilder(context.applicationContext, BookDatabase::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(secret))
-                .addMigrations(upgradeToMonthly(context, name), upgradeToQuickEntry(context, name), upgradeToHistory(context, name), upgradeToInbox(context, name))
+                .addMigrations(upgradeToMonthly(context, name), upgradeToQuickEntry(context, name), upgradeToHistory(context, name), upgradeToInbox(context, name),
+                    upgradeToDecisions(context, name))
                 .addCallback(object : Callback() {
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = seedChoices(db)
                 })
