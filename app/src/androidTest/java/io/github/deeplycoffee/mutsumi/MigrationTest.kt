@@ -19,6 +19,8 @@ class MigrationTest {
     @Test fun encryptedV2PreservesBudget() = reconcile(2)
     @Test fun encryptedV3AddsReversibleHistoryWithoutChangingBalances() = reconcile(3)
 
+    @Test fun encryptedV4PreservesHistory() = reconcile(4)
+
     private fun reconcile(version: Int) = runBlocking {
         System.loadLibrary("sqlcipher")
         val runner = InstrumentationRegistry.getInstrumentation()
@@ -45,18 +47,22 @@ class MigrationTest {
                 }
                 db.execSQL("INSERT INTO entry(id,kind,minor,currency,account,destination,originalId,createdAt,zoneId,bookDate) VALUES('old','EXPENSE',2800,'CNY','cash',NULL,NULL,1,'UTC','2026-12-01')")
                 db.execSQL("INSERT INTO posting VALUES('old',0,'ACCOUNT','cash',-2800),('old',1,'EXPENSE',NULL,2800)")
-                if (version == 2) db.execSQL("INSERT INTO budget VALUES('personal','CNY','2026-12',600000)")
-                if (version == 3) db.execSQL("INSERT INTO budget VALUES('personal','CNY','2026-12',600000)")
+                if (version >= 2) db.execSQL("INSERT INTO budget VALUES('personal','CNY','2026-12',600000)")
+                if (version == 4) {
+                    db.execSQL("INSERT INTO entry(id,kind,minor,currency,account,createdAt,zoneId,bookDate,voided) VALUES('void','EXPENSE',500,'CNY','cash',2,'UTC','2026-12-02',1)")
+                    db.execSQL("INSERT INTO posting VALUES('void',0,'ACCOUNT','cash',-500),('void',1,'EXPENSE',NULL,500)")
+                }
                 db.version = version
             }
             val upgraded = BookDatabase.open(context, name)
             try {
                 val report = upgraded.overview(YearMonth.of(2026, 12)).first()
                 assertEquals(2800L, report.totals.expense)
-                if (version == 2) assertEquals(597200L, report.totals.remaining)
+                if (version >= 2) assertEquals(597200L, report.totals.remaining)
                 assertEquals("personal", report.latest.single().book)
                 assertEquals(original, report.latest.single().request())
                 assertEquals(-2800L, upgraded.entries().balance("cash", "CNY"))
+                if (version == 4) assertTrue(upgraded.entries().find("void")!!.voided)
                 assertEquals(false, upgraded.entries().find("old")!!.voided)
                 val history = HistoryFilter(month = "2026-12")
                 assertEquals(2800L, upgraded.history().days(history.start, history.end, history.kind,
@@ -74,7 +80,7 @@ class MigrationTest {
             }
             SQLiteDatabase.openDatabase(restored.path, key.load(), null, SQLiteDatabase.OPEN_READWRITE, null).use { db ->
                 assertEquals(version, db.version)
-                db.rawQuery("SELECT minor FROM posting WHERE role='ACCOUNT'", null).use {
+                db.rawQuery("SELECT minor FROM posting WHERE role='ACCOUNT' AND entryId='old'", null).use {
                     assertTrue(it.moveToFirst())
                     assertEquals(-2800L, it.getLong(0))
                 }

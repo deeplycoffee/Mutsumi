@@ -21,15 +21,18 @@ import io.github.deeplycoffee.mutsumi.BookModel
 import io.github.deeplycoffee.mutsumi.Display
 import io.github.deeplycoffee.mutsumi.data.Choice
 import io.github.deeplycoffee.mutsumi.data.DayTotal
-import io.github.deeplycoffee.mutsumi.data.EntryRow
 import io.github.deeplycoffee.mutsumi.data.Group
 import io.github.deeplycoffee.mutsumi.data.HistoryFilter
 import io.github.deeplycoffee.mutsumi.ledger.Kind
-import java.math.BigDecimal
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.res.painterResource
+import io.github.deeplycoffee.mutsumi.R
 import java.time.*
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
 @Composable
 internal fun History(
     model: BookModel, unavailable: Boolean, display: Display,
@@ -39,22 +42,27 @@ internal fun History(
     val today = remember { LocalDate.now() }
     var monthText by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
     var selectedDate by rememberSaveable { mutableStateOf<String?>(null) }
-    var mode by rememberSaveable { mutableStateOf("月历") }
+    var mode by rememberSaveable { mutableStateOf("周历") }
     var query by rememberSaveable { mutableStateOf("") }
     var kindName by rememberSaveable { mutableStateOf<String?>(null) }
     var account by rememberSaveable { mutableStateOf<String?>(null) }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var showVoided by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var restoreId by remember { mutableStateOf<String?>(null) }
     var showFilters by remember { mutableStateOf(false) }
     var selecting by rememberSaveable { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedIds by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var lastVoided by remember { mutableStateOf<List<String>>(emptyList()) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
     var confirmVoid by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val month = remember(monthText) { YearMonth.parse(monthText) }
     val kind = kindName?.let { runCatching { Kind.valueOf(it) }.getOrNull() }
-    val anchor = selectedDate?.let(LocalDate::parse) ?: month.atDay(1)
+    val anchor = selectedDate?.let(LocalDate::parse) ?: today.takeIf { YearMonth.from(it) == month } ?: month.atDay(1)
+    LaunchedEffect(display.privateMode) {
+        if (display.privateMode) { query = ""; searching = false }
+    }
     val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
     val filter = HistoryFilter(
         month = monthText,
@@ -65,11 +73,8 @@ internal fun History(
     )
     LaunchedEffect(filter, model.historyRevision) {
         if (model.historyLoadedFilter != filter) {
-            delay(180)
-            if (model.historyLoadedFilter != filter) {
-                scroll.scrollToItem(0)
-                model.loadHistory(filter)
-            }
+            if (model.historyLoadedFilter != null) scroll.scrollToItem(0)
+            model.loadHistory(filter)
         }
     }
     val entries = model.historyRows.orEmpty()
@@ -87,9 +92,15 @@ internal fun History(
     LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = Section)) {
         item {
             BookHeader(if (selecting) "已选 ${selectedIds.size} 笔" else "流水") {
+                if (!display.privateMode) IconButton(onClick = { searching = !searching; query = "" }) {
+                    Icon(Icons.Outlined.Search, "搜索")
+                }
+                IconButton(onClick = { showFilters = true }) {
+                    Icon(painterResource(R.drawable.ic_filter), "筛选", tint = if (filter.active) colors.primary else colors.onSurface)
+                }
                 TextButton(onClick = {
                     selecting = !selecting
-                    selectedIds = emptySet()
+                    selectedIds = emptyList()
                 }) { Text(if (selecting) "完成" else "多选") }
             }
         }
@@ -97,49 +108,39 @@ internal fun History(
             item { Text("账本暂时无法打开。请解锁设备后重启应用，保留本机数据。", Modifier.padding(Margin)) }
         } else {
             item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = Margin), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
-                        if (mode == "周历") {
-                            val next = anchor.minusDays(7)
-                            selectedDate = next.toString()
-                            monthText = YearMonth.from(next).toString()
-                        } else {
-                            monthText = month.minusMonths(1).toString()
-                            selectedDate = null
-                        }
-                    }, modifier = Modifier.semantics { contentDescription = "上一个${if (mode == "周历") "星期" else "月份"}" }) { Text("‹") }
-                    Text("${month.year} 年 ${month.monthValue} 月", Modifier.weight(1f), textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = {
-                        if (mode == "周历") {
-                            val next = anchor.plusDays(7)
-                            selectedDate = next.toString()
-                            monthText = YearMonth.from(next).toString()
-                        } else {
-                            monthText = month.plusMonths(1).toString()
-                            selectedDate = null
-                        }
-                    }, modifier = Modifier.semantics { contentDescription = "下一个${if (mode == "周历") "星期" else "月份"}" }) { Text("›") }
+                fun move(step: Long) {
+                    if (mode == "周历") {
+                        val date = anchor.plusWeeks(step)
+                        selectedDate = date.toString()
+                        monthText = YearMonth.from(date).toString()
+                    } else {
+                        monthText = month.plusMonths(step).toString()
+                        selectedDate = null
+                    }
                 }
-            }
-            item {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Margin),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val period = if (mode == "周历") "星期" else "月份"
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ move(-1) }, Modifier.semantics { contentDescription = "上一个$period" }) { Text("‹") }
+                    Text(if (month.year == today.year) "${month.monthValue}月" else "${month.year}\n${month.monthValue}月",
+                        style = MaterialTheme.typography.titleLarge)
+                    IconButton({ move(1) }, Modifier.semantics { contentDescription = "下一个$period" }) { Text("›") }
+                    Spacer(Modifier.width(4.dp))
                     listOf("列表", "周历", "月历").forEach { tab ->
-                        FilterChip(selected = mode == tab, onClick = {
-                            mode = tab
-                            if (tab == "周历" && selectedDate == null) selectedDate = month.atDay(1).toString()
-                        }, label = { Text(tab) })
+                        Box(Modifier.heightIn(min = 48.dp).weight(1f)
+                            .clickable { mode = tab }, contentAlignment = Alignment.Center) {
+                            Text(tab, Modifier.fillMaxWidth().background(
+                                if (mode == tab) colors.primary else colors.primaryContainer, CircleShape)
+                                .padding(vertical = 6.dp), textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (mode == tab) colors.onPrimary else colors.onPrimaryContainer)
+                        }
                     }
                 }
             }
-            item {
-                Row(Modifier.fillMaxWidth().padding(start = Margin, end = Margin, top = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(query, { query = it.take(80) }, Modifier.weight(1f), singleLine = true,
-                        label = { Text("搜索备注") }, placeholder = { Text("输入关键词") })
-                    OutlinedButton(onClick = { showFilters = true }) { Text("筛选") }
-                }
+            if (searching && !display.privateMode) item {
+                OutlinedTextField(query, { query = it.take(80) }, Modifier.fillMaxWidth().padding(horizontal = Margin),
+                    singleLine = true, label = { Text("搜索备注") })
             }
             if (mode == "月历") item {
                 MonthCalendar(month, calendarDaily, selectedDate) { date ->
@@ -147,31 +148,32 @@ internal fun History(
                 }
             }
             if (mode == "周历") item {
-                WeekCalendar(weekStart, daily, selectedDate) { date ->
+                WeekCalendar(weekStart, daily, anchor.toString()) { date ->
                     selectedDate = date.toString()
                     monthText = YearMonth.from(date).toString()
+                    mode = "列表"
                 }
             }
             item {
                 Surface(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 8.dp),
                     shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLowest, tonalElevation = 1.dp) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("${periodLabel}支出", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                            Text(historyAmount(expense, display.privateMode), style = MaterialTheme.typography.titleLarge)
+                            Text(yuan(expense, display.privateMode), style = MaterialTheme.typography.titleLarge)
                         }
-                        Column(horizontalAlignment = Alignment.End) {
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                             Text("${periodLabel}收入", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                            Text(historyAmount(income, display.privateMode), style = MaterialTheme.typography.titleLarge,
+                            Text(yuan(income, display.privateMode), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End,
                                 color = colors.primary)
                         }
                     }
                 }
             }
-            if (filter.active) item {
+            if (filter.active || selectedDate != null && mode != "周历") item {
                 Row(Modifier.padding(horizontal = Margin), verticalAlignment = Alignment.CenterVertically) {
-                    Text("已应用筛选", Modifier.weight(1f), color = colors.onSurfaceVariant,
+                    Text(if (selectedDate != null && mode != "周历") selectedDate.orEmpty() else "已应用筛选", Modifier.weight(1f), color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = {
                         selectedDate = null
@@ -202,11 +204,11 @@ internal fun History(
                                 if (restored) {
                                     lastVoided = emptyList()
                                     selecting = false
-                                    selectedIds = emptySet()
+                                    selectedIds = emptyList()
                                     model.loadHistory(filter)
                                 }
                             }
-                        }) { Text("撤销操作") }
+                        }) { Text("恢复") }
                     }
                 }
             }
@@ -228,19 +230,25 @@ internal fun History(
                     val total = daily[date]
                     Text(buildString {
                         append(LocalDate.parse(date).format(DateTimeFormatter.ofPattern("M月d日 · EEEE", java.util.Locale.CHINA)))
-                        if (total != null) append("   支出 ${historyAmount(total.expense, display.privateMode)}")
+                        if (total != null) {
+                            if (total.expense != 0L || total.income == 0L) append("   支出 ${yuan(total.expense, display.privateMode)}")
+                            if (total.income != 0L) append("   收入 ${yuan(total.income, display.privateMode)}")
+                        }
                     }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         .fillMaxWidth().background(colors.primaryContainer, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
                 }
                 items(datedEntries, key = { it.id }) { entry ->
-                    TransactionRow(entry, display.privateMode, true, choices,
+                    TransactionRow(entry, display.privateMode, false, choices,
                         selectionMode = selecting, selected = entry.id in selectedIds,
                         onClick = if (selecting && !entry.voided) ({
                             selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
-                        }) else null)
+                        }) else if (entry.voided && !selecting) ({ restoreId = entry.id }) else null)
                 }
+            }
+            if (display.artwork && entries.isNotEmpty() && !model.historyHasMore && !selecting) item {
+                Peek()
             }
             if (model.historyHasMore) item {
                 TextButton(onClick = { model.loadHistory(filter, append = true) },
@@ -249,6 +257,19 @@ internal fun History(
         }
     }
 
+    restoreId?.let { id ->
+        AlertDialog(onDismissRequest = { restoreId = null }, title = { Text("恢复这笔流水？") },
+            text = { Text("恢复后将重新计入余额与汇总，退款需先恢复原消费。") },
+            confirmButton = { TextButton(onClick = {
+                restoreId = null
+                scope.launch {
+                    val ok = runCatching { model.restoreHistory(listOf(id)) }.getOrDefault(false)
+                    lastVoided = emptyList()
+                    actionMessage = if (ok) "已恢复 1 笔" else "无法恢复，请检查原消费与可退额度"
+                }
+            }) { Text("确认恢复") } },
+            dismissButton = { TextButton({ restoreId = null }) { Text("返回") } })
+    }
     if (showFilters) {
         HistoryFilterDialog(filter, choices, onDismiss = { showFilters = false }, onApply = { applied ->
             kindName = applied.kind?.name
@@ -256,14 +277,14 @@ internal fun History(
             category = applied.category
             showVoided = applied.showVoided
             query = applied.text
-            selectedDate = applied.selectedDate
+            if (mode != "周历") selectedDate = applied.selectedDate
             showFilters = false
         })
     }
     if (confirmVoid) {
         AlertDialog(onDismissRequest = { confirmVoid = false },
             title = { Text("撤销所选流水？") },
-            text = { Text("记录会保留并从余额、预算和汇总中排除；关联退款需要同时选中。可以在本页恢复。") },
+            text = { Text("共 ${selectedIds.size} 笔，含跨日期选择。记录保留，余额和预算重新计算。关联退款需同时选择。可在筛选中显示已撤销记录，点击恢复。") },
             confirmButton = { TextButton(onClick = {
                 confirmVoid = false
                 val ids = selectedIds.toList()
@@ -272,7 +293,7 @@ internal fun History(
                     if (voided) {
                         lastVoided = ids
                         actionMessage = "已撤销 ${ids.size} 笔"
-                        selectedIds = emptySet()
+                        selectedIds = emptyList()
                         selecting = false
                         model.loadHistory(filter)
                     } else actionMessage = "未撤销：请同时选择关联退款，或确认记录仍有效"
@@ -300,10 +321,10 @@ private fun MonthCalendar(month: YearMonth, totals: Map<String, DayTotal>, selec
         cells.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth()) {
                 week.forEach { date ->
-                    if (date == null) Spacer(Modifier.weight(1f).height(38.dp)) else {
+                    if (date == null) Spacer(Modifier.weight(1f).heightIn(min = 48.dp)) else {
                         val key = date.toString()
                         val active = totals[key]?.count?.let { it > 0 } == true
-                        Column(Modifier.weight(1f).height(38.dp).padding(1.dp).clip(RoundedCornerShape(10.dp))
+                        Column(Modifier.weight(1f).heightIn(min = 48.dp).padding(1.dp).clip(RoundedCornerShape(10.dp))
                             .background(if (selected == key) colors.primaryContainer else Color.Transparent)
                             .clickable { onSelect(date) }.semantics { contentDescription = date.toString() },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -314,7 +335,7 @@ private fun MonthCalendar(month: YearMonth, totals: Map<String, DayTotal>, selec
                         }
                     }
                 }
-                repeat(7 - week.size) { Spacer(Modifier.weight(1f).height(38.dp)) }
+                repeat(7 - week.size) { Spacer(Modifier.weight(1f).heightIn(min = 48.dp)) }
             }
         }
     }
@@ -332,14 +353,14 @@ private fun WeekCalendar(start: LocalDate, totals: Map<String, DayTotal>, select
             val key = date.toString()
             val active = totals[key]?.count?.let { it > 0 } == true
             Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                .background(if (selected == key) colors.primaryContainer else colors.surfaceContainerLowest)
+                .background(if (selected == key) colors.primary else Color.Transparent)
                 .clickable { onSelect(date) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.CHINA),
-                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    style = MaterialTheme.typography.labelMedium, color = if (selected == key) colors.onPrimary else colors.onSurfaceVariant)
                 Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyLarge,
-                    color = if (selected == key) colors.onPrimaryContainer else colors.onSurface)
+                    color = if (selected == key) colors.onPrimary else colors.onSurface)
                 Box(Modifier.size(4.dp).clip(RoundedCornerShape(50))
-                    .background(if (active) colors.primary else Color.Transparent))
+                    .background(if (active && selected == key) Amber else if (active) colors.primary else Color.Transparent))
             }
         }
     }
@@ -377,7 +398,7 @@ private fun HistoryFilterDialog(filter: HistoryFilter, choices: List<Choice>, on
 }
 
 @Composable
-private fun HistoryPicker(label: String, value: String, options: List<Pair<String, String?>>,
+internal fun HistoryPicker(label: String, value: String, options: List<Pair<String, String?>>,
     onSelect: (String?) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -399,6 +420,3 @@ private fun kindLabel(name: String) = when (name) {
     "REPAYMENT" -> "还款"
     else -> "不限"
 }
-
-private fun historyAmount(minor: Long, hidden: Boolean) = if (hidden) "••••"
-    else (if (minor < 0) "−" else "") + "¥" + BigDecimal.valueOf(minor, 2).abs().toPlainString()

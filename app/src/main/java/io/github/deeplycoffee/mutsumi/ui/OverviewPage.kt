@@ -34,6 +34,12 @@ internal fun yuan(minor: Long, hidden: Boolean): String {
 
 @Composable
 internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    if (reviewing) {
+        InboxPage(model, true) { reviewing = false }
+        return
+    }
+    val pending by remember { model.pending.catch { emit(0) } }.collectAsState(0)
     var selected by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
     val month = YearMonth.parse(selected)
@@ -82,6 +88,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            if (pending > 0) TextButton(onClick = { reviewing = true }) { Text("待确认 $pending 项") }
                             TextButton(onClick = { detail = Detail.All }) { Text("查看本月  ›") }
                         }
                     }

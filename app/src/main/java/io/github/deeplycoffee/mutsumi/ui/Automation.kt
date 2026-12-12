@@ -1,0 +1,172 @@
+package io.github.deeplycoffee.mutsumi.ui
+
+import android.content.Intent
+import android.provider.Settings as SystemSettings
+import android.service.notification.NotificationListenerService
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import io.github.deeplycoffee.mutsumi.R
+import io.github.deeplycoffee.mutsumi.BookModel
+import io.github.deeplycoffee.mutsumi.MainActivity
+import io.github.deeplycoffee.mutsumi.capture.*
+import io.github.deeplycoffee.mutsumi.data.*
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun MenuLine(label: String, value: String, icon: Int, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 54.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, tint = colors.primary)
+        Spacer(Modifier.width(12.dp))
+        Text(label, Modifier.weight(1f))
+        Text(value, Modifier.background(colors.primaryContainer, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
+        Text("  ›", color = colors.primary)
+    }
+}
+
+@Composable
+internal fun SectionLabel(title: String) {
+    val colors = MaterialTheme.colorScheme
+    Text(title, Modifier.padding(vertical = 8.dp).fillMaxWidth().background(colors.primaryContainer, CircleShape)
+        .padding(horizontal = 14.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium,
+        color = colors.onPrimaryContainer)
+}
+
+@Composable
+internal fun SubHeader(title: String, back: () -> Unit) {
+    BackHandler(onBack = back)
+    Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+    }
+}
+
+@Composable
+internal fun Automation(model: BookModel, back: () -> Unit) {
+    var records by rememberSaveable { mutableStateOf(false) }
+    if (records) {
+        InboxPage(model, false) { records = false }
+        return
+    }
+    val settings = model.capture
+    val context = LocalContext.current
+    val lifecycle = (context as MainActivity).lifecycle
+    var granted by remember { mutableStateOf(settings.granted()) }
+    var enabled by remember { mutableStateOf(settings.enabled()) }
+    var missing by remember { mutableStateOf(settings.missed()) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var permission by remember { mutableStateOf(false) }
+    var sample by remember { mutableStateOf<Source?>(null) }
+    val connected by PaymentService.connected.collectAsState()
+    val scope = rememberCoroutineScope()
+    val rules by remember { model.rules.catch { message = "规则读取失败" } }.collectAsState(emptyList())
+    val recent by remember { model.records(1, false).catch { message = "记录读取失败" } }.collectAsState(emptyList())
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = settings.granted()
+                missing = settings.missed()
+                if (!granted) { settings.set(null, false); enabled = false }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        SubHeader("自动记账", back)
+        Column(Modifier.padding(horizontal = Margin)) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+                Box(Modifier.padding(horizontal = 14.dp)) {
+                    Option("识别支付提醒", when {
+                        !granted -> "未授权 · 可照常手动记账"
+                        !enabled -> "已授权 · 采集暂停"
+                        connected -> "已连接 · 入账前由你确认"
+                        else -> "服务未连接 · 可能漏记"
+                    }, enabled && granted) {
+                        if (it && !granted) permission = true
+                        else { settings.set(null, it); enabled = it }
+                    }
+                }
+            }
+            if (granted) Row {
+                TextButton({ permission = true }) { Text("管理授权") }
+                if (!connected && enabled) TextButton({
+                    NotificationListenerService.requestRebind(settings.component)
+                }) { Text("重新连接") }
+            }
+            if (missing) TextButton({ settings.gap(false); missing = false }) {
+                Text("有提醒未能保存，请用 ＋ 补记。知道了")
+            }
+            SectionLabel("支付来源偏好")
+            Source.entries.forEach { source ->
+                var on by remember { mutableStateOf(settings.enabled(source)) }
+                MenuLine(source.title, if (on) "先确认" else "关闭",
+                    when (source) {
+                        Source.WeChat -> R.drawable.ic_wechat
+                        Source.Alipay -> R.drawable.ic_alipay
+                        Source.Bank -> R.drawable.ic_wallet
+                    }) {
+                    on = !on
+                    settings.set(source, on)
+                }
+                HorizontalDivider()
+            }
+            Text("仅匹配已打开来源的人民币支出模板。前台支付或隐藏通知可能漏记，三个渠道均待真机验证。",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionLabel("商家分类")
+            if (rules.isEmpty()) Text("确认时可记住分类，仅对后续提醒生效。", style = MaterialTheme.typography.bodyMedium)
+            rules.forEach { rule ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (model.display.privateMode) "••••" else rule.merchant, Modifier.weight(1f))
+                    Text(model.choices.find { it.id == rule.category }?.name ?: "未分类")
+                    TextButton({ scope.launch { runCatching { model.removeRule(rule) }.onFailure { message = "移除失败" } } }) { Text("移除") }
+                }
+            }
+            SectionLabel("最近识别    " + (recent.firstOrNull()?.let { stamp(it.received) } ?: "暂无记录"))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton({ records = true }, Modifier.weight(1f)) { Text("识别记录") }
+                Button({ sample = Source.WeChat }, Modifier.weight(1f)) { Text("测试识别") }
+            }
+            message?.let { Text(it) }
+            Spacer(Modifier.height(Section))
+        }
+    }
+    if (permission) AlertDialog(onDismissRequest = { permission = false },
+        title = { Text("通知使用权") },
+        text = { Text("系统授权允许读取所有通知。小睦账本只在本机检查你开启的来源，丢弃聊天与验证码，仅加密保存交易摘要。授权后请返回开启识别。可随时在系统撤权。") },
+        confirmButton = { TextButton({
+            permission = false
+            runCatching { context.startActivity(Intent(SystemSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                .onFailure { message = "请在系统设置中搜索通知使用权" }
+        }) { Text("前往系统设置") } },
+        dismissButton = { TextButton({ permission = false }) { Text("取消") } })
+    sample?.let { source ->
+        val result = PaymentParser.parse(source, "demo", 1, source.title, "支付成功28.00元，商户：雨窗咖啡")
+        AlertDialog(onDismissRequest = { sample = null }, title = { Text("测试识别") }, text = {
+            Column {
+                Source.entries.forEach { item ->
+                    TextButton({ sample = item }) { Text(if (item == source) "✓  " + item.title else item.title) }
+                }
+                Text(result?.let { "支出  " + yuan(it.minor!!, model.display.privateMode) } ?: "未匹配")
+                Text("本机合成样例，仅测试模板，不入账。", style = MaterialTheme.typography.bodyMedium)
+            }
+        }, confirmButton = { TextButton({ sample = null }) { Text("完成") } })
+    }
+}

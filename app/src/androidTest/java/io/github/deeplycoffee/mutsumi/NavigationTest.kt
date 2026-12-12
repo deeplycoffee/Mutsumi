@@ -143,6 +143,7 @@ class NavigationTest {
             find("月历")
             click("周历")
             find("筛选")
+            click("搜索")
             find("搜索备注")
             screen.recreate()
             find("周历")
@@ -156,6 +157,33 @@ class NavigationTest {
             find("完成")
             click("完成")
             find("流水")
+        }
+    }
+
+    @Test fun automationTestDoesNotRequireAccess() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            click("设置")
+            click("自动记账")
+            find("识别支付提醒")
+            click("识别记录")
+            find("只看待确认")
+            click("返回")
+            click("测试识别")
+            find("本机合成样例，仅测试模板，不入账。")
+            // Android 9 may briefly lose the active accessibility root when a dialog closes.
+            val info = automation.serviceInfo
+            val flags = info.flags
+            try {
+                info.flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                automation.serviceInfo = info
+                click("完成")
+                automation.waitForIdle(300, 3000)
+                val window = automation.windows.first { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+                assertNotNull(window.root?.match("识别支付提醒"))
+            } finally {
+                info.flags = flags
+                automation.serviceInfo = info
+            }
         }
     }
 }

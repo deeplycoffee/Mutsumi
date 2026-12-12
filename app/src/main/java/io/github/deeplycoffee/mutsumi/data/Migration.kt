@@ -65,3 +65,14 @@ internal fun upgradeToHistory(context: Context, name: String) = object : Migrati
         db.execSQL("ALTER TABLE entry ADD COLUMN voided INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+internal fun upgradeToInbox(context: Context, name: String) = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        if (db.version == 4) snapshot(context, name, 4)
+        db.execSQL("""CREATE TABLE candidate(id TEXT NOT NULL PRIMARY KEY, source TEXT NOT NULL,
+            time INTEGER NOT NULL, zone TEXT NOT NULL, received INTEGER NOT NULL, minor INTEGER,
+            merchant TEXT, version INTEGER NOT NULL, category TEXT, state TEXT NOT NULL,
+            entryId TEXT, visible INTEGER NOT NULL)""")
+        db.execSQL("CREATE TABLE merchant_rule(merchant TEXT NOT NULL PRIMARY KEY, category TEXT NOT NULL)")
+    }
+}

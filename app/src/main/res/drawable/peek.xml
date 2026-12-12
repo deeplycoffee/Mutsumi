@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="112dp" android:height="62dp" android:viewportWidth="112" android:viewportHeight="62">
+    <path android:fillColor="#B6C9C3" android:strokeColor="#536C71" android:strokeWidth="1" android:pathData="M9,55Q16,49 18,33Q23,3 52,4Q55,0 64,2L60,4Q89,6 93,34Q94,46 102,55L87,52L91,57H20L23,50Z"/>
+    <path android:fillColor="#FFEEE5" android:pathData="M28,28H84L81,57H31Z"/>
+    <path android:fillColor="#DCE7DC" android:strokeColor="#647C7D" android:strokeWidth=".8" android:pathData="M22,55Q17,4 56,5Q94,6 89,54L81,48L76,28L75,36H64L61,22L61,36L50,37L48,29L46,37L37,36L36,27L30,51L29,43Z"/>
+    <path android:fillColor="#B3C9C3" android:pathData="M23,47Q22,20 40,12Q25,29 28,43ZM67,10Q89,17 87,49L82,40Q81,21 67,10M51,35L54,12L55,36Z"/>
+    <path android:pathData="M29,24L38,20M39,19L42,18M62,16L72,19" android:strokeColor="#F9FCF4" android:strokeWidth="2" android:strokeLineCap="round"/>
+    <path android:pathData="M80,26L85,22M81,30L86,26" android:strokeColor="#677479" android:strokeWidth="1.8" android:strokeLineCap="round"/>
+    <path android:fillColor="#CBAB70" android:strokeColor="#5B514A" android:strokeWidth="1" android:pathData="M38,40Q38,53 48,48L49,40ZM63,40Q63,53 73,48L74,40Z"/>
+    <path android:pathData="M35,39L50,40M62,40L77,39M43,41V44M69,41V44" android:strokeColor="#4C4647" android:strokeWidth="2.4" android:strokeLineCap="round"/>
+    <path android:pathData="M46,44L47,44M71,44L72,44" android:strokeColor="#FFF8E8" android:strokeWidth="2" android:strokeLineCap="round"/>
+    <path android:pathData="M33,50L39,50M73,50L79,50" android:strokeColor="#F4C2BC" android:strokeWidth="2.5" android:strokeLineCap="round"/>
+    <path android:pathData="M2,55H110" android:strokeColor="#79918C" android:strokeWidth="1"/>
+    <path android:fillColor="#FFF0E7" android:strokeColor="#8A7D79" android:strokeWidth=".9" android:pathData="M25,57Q24,50 31,50Q39,50 39,57Q38,61 35,58Q32,62 30,58Q26,60 25,57ZM73,57Q73,50 80,50Q88,50 87,57Q86,60 83,58Q80,62 78,58Q74,61 73,57Z"/>
+</vector>

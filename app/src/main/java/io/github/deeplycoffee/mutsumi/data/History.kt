@@ -33,7 +33,7 @@ interface HistoryDao {
         WHERE e.book='personal' AND e.currency='CNY' AND e.bookDate>=:start AND e.bookDate<:end
         AND (:kind IS NULL OR e.kind=:kind)
         AND (:account IS NULL OR e.account=:account OR e.destination=:account)
-        AND (:category IS NULL OR e.category=:category)
+        AND (:category IS NULL OR COALESCE(e.category, (SELECT category FROM entry WHERE id=e.originalId))=:category)
         AND (:text='' OR e.note LIKE '%' || :text || '%' ESCAPE '\')
         AND (:showVoided=1 OR e.voided=0)
         ORDER BY e.bookDate DESC, e.createdAt DESC, e.id DESC LIMIT :limit OFFSET :offset
@@ -52,7 +52,7 @@ interface HistoryDao {
         WHERE e.book='personal' AND e.currency='CNY' AND e.bookDate>=:start AND e.bookDate<:end
         AND (:kind IS NULL OR e.kind=:kind)
         AND (:account IS NULL OR e.account=:account OR e.destination=:account)
-        AND (:category IS NULL OR e.category=:category)
+        AND (:category IS NULL OR COALESCE(e.category, (SELECT category FROM entry WHERE id=e.originalId))=:category)
         AND (:text='' OR e.note LIKE '%' || :text || '%' ESCAPE '\')
         AND (:showVoided=1 OR e.voided=0)
         GROUP BY e.bookDate ORDER BY e.bookDate DESC

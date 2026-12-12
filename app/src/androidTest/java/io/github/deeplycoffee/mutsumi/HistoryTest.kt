@@ -27,14 +27,6 @@ class HistoryTest {
         ZonedDateTime.parse("${date}T12:00:00+08:00[Asia/Hong_Kong]")
     }
 
-    private suspend fun HistoryDao.page(filter: HistoryFilter, limit: Int = 50, offset: Int = 0) =
-        page(filter.start, filter.end, filter.kind, filter.account, filter.category,
-            escapeHistorySearch(filter.text.trim()), filter.showVoided, limit, offset)
-
-    private suspend fun HistoryDao.days(filter: HistoryFilter) =
-        days(filter.start, filter.end, filter.kind, filter.account, filter.category,
-            escapeHistorySearch(filter.text.trim()), filter.showVoided)
-
     @Test fun fullHistoryPagesAreStableAndRefundsFollowTheirBookingMonth() = fixture { db ->
         val december = writer(db, "2026-12-31")
         repeat(25) { index ->
@@ -99,6 +91,7 @@ class HistoryTest {
         db.months().put(Budget("personal", "CNY", "2026-12", 15_000))
         val ledger = LedgerWriter(db)
 
+        assertEquals(-2000L, db.history().days(HistoryFilter(month = "2027-01", category = "food")).single().expense)
         assertFalse(ledger.void(listOf("purchase")))
         assertTrue(ledger.void(listOf("purchase", "refund")))
         assertFalse(ledger.void(listOf("purchase", "refund")))
@@ -115,5 +108,19 @@ class HistoryTest {
         assertEquals(10_000L, db.overview(java.time.YearMonth.of(2026, 12)).first().totals.expense)
         assertEquals(5_000L, db.overview(java.time.YearMonth.of(2026, 12)).first().totals.remaining)
         assertEquals("refund", db.entries().find("refund")!!.id)
+    }
+
+    @Test fun restoringOldRefundCannotExceedPurchase() = fixture { db ->
+        val w = writer(db, "2026-12-12")
+        w.save(Request("p", Kind.EXPENSE, Money.parse("100")))
+        val refund = Request("r", Kind.REFUND, Money.parse("60"), originalId = "p")
+        assertTrue(w.void(listOf("p")))
+        assertTrue(runCatching { w.save(refund) }.isFailure)
+        assertTrue(w.restore(listOf("p")))
+        w.save(refund)
+        assertTrue(w.void(listOf("r")))
+        w.save(refund.copy(id = "r2"))
+        assertFalse(w.restore(listOf("r")))
+        assertEquals(-4000L, db.entries().balance("cash", "CNY"))
     }
 }

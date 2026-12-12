@@ -49,6 +49,23 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         }.apply()
     }
 
+    val capture = io.github.deeplycoffee.mutsumi.capture.CaptureSettings(app)
+    private fun <T> observeInbox(query: Inbox.() -> kotlinx.coroutines.flow.Flow<T>) = flow {
+        val db = withContext(Dispatchers.IO) { app.database }
+        emitAll(db.inbox().query())
+    }
+    val pending = observeInbox { count() }
+    val rules = observeInbox { rules() }
+    fun records(limit: Int, pendingOnly: Boolean) = observeInbox { records(System.currentTimeMillis() - RETENTION, limit, pendingOnly) }
+    suspend fun clearRecords() = withContext(Dispatchers.IO) { app.database.inbox().clear(Long.MAX_VALUE) }
+    suspend fun removeRule(rule: MerchantRule) = withContext(Dispatchers.IO) { app.database.inbox().remove(rule) }
+    suspend fun resolve(row: Candidate, money: Money?, account: String, category: String?, remember: Boolean): Boolean {
+        val db = withContext(Dispatchers.IO) { app.database }
+        val changed = db.resolve(row, money, account, category, remember)
+        if (changed && money != null) invalidateHistory()
+        return changed
+    }
+
     var choices by mutableStateOf(defaults)
         private set
     val balances = flow {
@@ -136,9 +153,16 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     var unavailable by mutableStateOf(false)
         private set
 
+    private fun invalidateHistory() {
+        historyRequest++
+        historyLoading = false
+        historyLoadedFilter = null
+        historyRevision++
+    }
+
     fun loadHistory(filter: HistoryFilter, append: Boolean = false) {
         if (append && (historyLoading || !historyHasMore || historyFilter != filter)) return
-        if (!append && historyFilter == filter && (historyLoadedFilter == filter || historyLoading)) return
+        if (!append && historyFilter == filter && (historyLoadedFilter == filter && historyError == null || historyLoading)) return
         if (!append) {
             historyRequest++
             historyFilter = filter
@@ -186,11 +210,11 @@ class BookModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun voidHistory(ids: List<String>): Boolean = withContext(Dispatchers.IO) {
         LedgerWriter(app.database).void(ids)
-    }.also { changed -> if (changed) { historyLoadedFilter = null; historyRevision++ } }
+    }.also { changed -> if (changed) invalidateHistory() }
 
     suspend fun restoreHistory(ids: List<String>): Boolean = withContext(Dispatchers.IO) {
         LedgerWriter(app.database).restore(ids)
-    }.also { changed -> if (changed) { historyLoadedFilter = null; historyRevision++ } }
+    }.also { changed -> if (changed) invalidateHistory() }
 
     fun press(key: String) {
         if (!editing || saving) return
@@ -250,8 +274,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
                 when {
                     request != null -> {
                         if (LedgerWriter(db).save(request)) {
-                            historyLoadedFilter = null
-                            historyRevision++
+                            invalidateHistory()
                         }
                         preferences.edit().putString("recentAccount", request.account).apply()
                     }

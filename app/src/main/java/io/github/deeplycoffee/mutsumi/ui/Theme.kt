@@ -27,6 +27,8 @@ private val Day = lightColorScheme(
     primaryContainer = Color(0xFFE0ECE8), onPrimaryContainer = Color(0xFF28584F),
     surface = Color(0xFFF6F8FA), onSurface = Color(0xFF203243),
     onSurfaceVariant = Color(0xFF52646C), outlineVariant = Color(0xFFDCE4E6),
+    secondaryContainer = Color(0xFFE0ECE8), onSecondaryContainer = CoverInk,
+    surfaceContainerHigh = Color(0xFFF6F8FA), surfaceContainer = Color(0xFFEDF3F2),
     surfaceContainerLowest = Color.White
 )
 private val Night = darkColorScheme(
@@ -34,6 +36,8 @@ private val Night = darkColorScheme(
     primaryContainer = Color(0xFF234440), onPrimaryContainer = Color(0xFFC5E5D8),
     surface = Color(0xFF122125), onSurface = Color(0xFFE7F1EF),
     onSurfaceVariant = Color(0xFFB0C2C6), outlineVariant = Color(0xFF304346),
+    secondaryContainer = Color(0xFF234440), onSecondaryContainer = Color(0xFFE7F1EF),
+    surfaceContainerHigh = Color(0xFF203B3C), surfaceContainer = Color(0xFF1B3034),
     surfaceContainerLowest = Color(0xFF1B3034)
 )
 @Composable

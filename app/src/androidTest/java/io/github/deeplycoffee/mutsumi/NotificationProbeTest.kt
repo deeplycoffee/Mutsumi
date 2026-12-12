@@ -10,8 +10,33 @@ import android.os.ParcelFileDescriptor
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import io.github.deeplycoffee.mutsumi.capture.CaptureSettings
+import io.github.deeplycoffee.mutsumi.capture.PaymentService
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 class NotificationProbeTest {
+    @Test fun paymentListenerConnectsRevokesAndReconnects() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("probe") == "true")
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val settings = CaptureSettings(runner.targetContext)
+        suspend fun access(value: Boolean) {
+            val action = if (value) "allow_listener" else "disallow_listener"
+            val command = "cmd notification $action " + settings.component.flattenToShortString()
+            ParcelFileDescriptor.AutoCloseInputStream(runner.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+            withTimeout(10000) { PaymentService.connected.first { it == value } }
+            assertEquals(value, settings.granted())
+        }
+        try {
+            access(true)
+            access(false)
+            access(true)
+        } finally {
+            access(false)
+        }
+    }
+
     // Opt in only on a dedicated test device. Grant after instrumentation starts.
     @Test fun postSyntheticEvents() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("probe") == "true")

@@ -88,22 +88,23 @@ internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
     ).clickable(enabled = onClick != null) { onClick?.invoke() }
         .padding(horizontal = Margin).semantics(mergeDescendants = true) {}
     Column(rowModifier) {
-        Row(Modifier.padding(vertical = if (roomy()) 17.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(vertical = if (roomy()) 12.dp else 9.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selectionMode) {
-                Checkbox(checked = selected, onCheckedChange = { onClick?.invoke() }, enabled = !entry.voided)
+                Checkbox(checked = selected, onCheckedChange = { onClick?.invoke() }, enabled = onClick != null)
                 Spacer(Modifier.width(4.dp))
             }
             Icon(painterResource(categoryIcon(entry.category)), null, tint = colors.primary)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (entry.voided) "已撤销 · $name" else name,
+                val headline = if (!hidden && !transfer && !feeOnly && entry.note.isNotBlank()) entry.note else name
+                Text(if (entry.voided) "已撤销 · $headline" else headline,
                     textDecoration = if (entry.voided) TextDecoration.LineThrough else TextDecoration.None)
                 if (!hidden && !feeOnly && entry.fee > 0) {
                     Text("手续费 −" + currency + Money(entry.fee, entry.currency).decimal(),
                         style = MaterialTheme.typography.bodyMedium)
                 }
-                if (!hidden && entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
-                Text(if (showDate) "${entry.bookDate}  $time" else time,
+                if (!hidden && transfer && entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
+                Text(if (showDate) "${entry.bookDate}  $time" else if (headline == name) time else "$name  ·  $time",
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             if (!separate) MoneyText(amount, sign == "+", muted = entry.voided, strike = entry.voided)

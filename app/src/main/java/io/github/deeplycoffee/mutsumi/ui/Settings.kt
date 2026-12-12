@@ -20,6 +20,11 @@ import io.github.deeplycoffee.mutsumi.BookModel
 internal fun Settings(model: BookModel) {
     val display = model.display
     val update = model::changeDisplay
+    var automation by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (automation) {
+        Automation(model) { automation = false }
+        return
+    }
     var manage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (manage) {
         Catalog(model) { manage = false }
@@ -40,10 +45,10 @@ internal fun Settings(model: BookModel) {
             }
         } else BookHeader("小睦账本") { Text("本机加密存储", style = MaterialTheme.typography.labelMedium) }
         Column(Modifier.padding(Margin)) {
-            TextButton(onClick = { manage = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("账户与分类", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                Text("管理  ›")
-            }
+            MenuLine("自动记账", if (model.capture.enabled() && model.capture.granted()) "已开启" else "未开启",
+                io.github.deeplycoffee.mutsumi.R.drawable.ic_capture) { automation = true }
+            HorizontalDivider()
+            MenuLine("账户与分类", "管理", io.github.deeplycoffee.mutsumi.R.drawable.ic_wallet) { manage = true }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("外观", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
@@ -69,10 +74,10 @@ internal fun Settings(model: BookModel) {
 }
 
 @Composable
-private fun Option(title: String, hint: String, checked: Boolean, change: (Boolean) -> Unit) {
+internal fun Option(title: String, hint: String, checked: Boolean, change: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change)
-            .padding(vertical = 16.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {

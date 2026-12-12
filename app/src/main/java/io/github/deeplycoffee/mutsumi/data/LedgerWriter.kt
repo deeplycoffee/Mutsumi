@@ -23,6 +23,7 @@ class LedgerWriter(
             refunded = original?.let { entries.refunded(it.id) } ?: 0
         )
         if (lines.isEmpty()) return@withTransaction false
+        require(original?.voided != true)
         if (request.kind != Kind.REFUND) {
             db.choices().validate(request)
         }
@@ -59,10 +60,14 @@ class LedgerWriter(
                     if (entries.activeRefundIds(row.id).any { it !in selectedIds }) return@withTransaction false
                 }
             } else {
-                for (row in rows.filter { it.kind == Kind.REFUND }) {
-                    val original = row.originalId?.let { entries.find(it) }
-                    if (original == null || original.voided && original.id !in selectedIds) {
-                        return@withTransaction false
+                val refunds = rows.filter { it.kind == Kind.REFUND }.groupBy { it.originalId }
+                for ((id, group) in refunds) {
+                    val original = id?.let { entries.find(it) } ?: return@withTransaction false
+                    if (original.voided && original.id !in selectedIds) return@withTransaction false
+                    var remaining = original.minor - entries.refunded(original.id)
+                    for (refund in group) {
+                        if (refund.minor > remaining) return@withTransaction false
+                        remaining -= refund.minor
                     }
                 }
             }
