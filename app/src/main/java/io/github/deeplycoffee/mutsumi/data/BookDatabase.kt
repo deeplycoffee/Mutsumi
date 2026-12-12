@@ -18,9 +18,14 @@ data class EntryRow(
     val createdAt: Long,
     val zoneId: String,
     val bookDate: String,
-    @ColumnInfo(defaultValue = "'personal'") val book: String = "personal"
+    @ColumnInfo(defaultValue = "'personal'") val book: String = "personal",
+    val category: String? = null,
+    @ColumnInfo(defaultValue = "''") val note: String = "",
+    @ColumnInfo(defaultValue = "0") val fee: Long = 0,
+    @ColumnInfo(defaultValue = "0") val dated: Boolean = false
 ) {
-    fun request() = Request(id, kind, Money(minor, currency), account, destination, originalId)
+    fun request() = Request(id, kind, Money(minor, currency), account, destination, originalId,
+        category, note, if (dated) java.time.LocalDate.parse(bookDate) else null, fee)
 }
 
 @Entity(
@@ -46,7 +51,7 @@ interface Entries {
     @Query("SELECT COALESCE(SUM(minor),0) FROM entry WHERE originalId = :id AND kind = 'REFUND'")
     suspend fun refunded(id: String): Long
 
-    @Query("SELECT * FROM entry WHERE book='personal' ORDER BY createdAt DESC, id DESC LIMIT 20")
+    @Query("SELECT * FROM entry WHERE book='personal' ORDER BY bookDate DESC, createdAt DESC, id DESC LIMIT 20")
     fun recent(): Flow<List<EntryRow>>
 
     @Query("SELECT COALESCE(SUM(p.minor),0) FROM posting p JOIN entry e ON e.id=p.entryId " +
@@ -61,9 +66,10 @@ interface Entries {
     @Insert suspend fun insert(lines: List<PostingRow>)
 }
 
-@Database(entities = [EntryRow::class, PostingRow::class, Budget::class], version = 2, exportSchema = true)
+@Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class], version = 3, exportSchema = true)
 abstract class BookDatabase : RoomDatabase() {
     abstract fun entries(): Entries
+    abstract fun choices(): Choices
     abstract fun months(): Months
 
     companion object {
@@ -72,7 +78,10 @@ abstract class BookDatabase : RoomDatabase() {
             val secret = DatabaseKey(context, name).load()
             return Room.databaseBuilder(context.applicationContext, BookDatabase::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(secret))
-                .addMigrations(upgradeToMonthly(context, name))
+                .addMigrations(upgradeToMonthly(context, name), upgradeToQuickEntry(context, name))
+                .addCallback(object : Callback() {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = seedChoices(db)
+                })
                 .build()
         }
     }

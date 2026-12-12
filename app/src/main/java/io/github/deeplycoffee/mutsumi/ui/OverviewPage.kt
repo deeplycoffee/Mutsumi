@@ -89,7 +89,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                         Text("所选月份暂无记录", Modifier.padding(Margin), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(data.latest.take(count), key = { it.id }) {
-                        TransactionRow(it, display.privateMode, true)
+                        TransactionRow(it, display.privateMode, true, model.choices, filter == Detail.Expense)
                     }
                     if (data.latest.size > count) item {
                         TextButton(onClick = { count += 50 }, modifier = Modifier.fillMaxWidth()) { Text("加载更多") }

@@ -1,6 +1,7 @@
 package io.github.deeplycoffee.mutsumi.data
 
 import androidx.room.withTransaction
+import io.github.deeplycoffee.mutsumi.ledger.Kind
 import io.github.deeplycoffee.mutsumi.ledger.Ledger
 import io.github.deeplycoffee.mutsumi.ledger.Request
 import java.time.ZonedDateTime
@@ -22,11 +23,15 @@ class LedgerWriter(
             refunded = original?.let { entries.refunded(it.id) } ?: 0
         )
         if (lines.isEmpty()) return@withTransaction false
+        if (request.kind != Kind.REFUND) {
+            db.choices().validate(request)
+        }
         val now = clock()
         entries.insert(EntryRow(
             request.id, request.kind, request.amount.minor, request.amount.currency,
             request.account, request.destination, request.originalId,
-            now.toInstant().toEpochMilli(), now.zone.id, now.toLocalDate().toString()
+            now.toInstant().toEpochMilli(), now.zone.id, (request.date ?: now.toLocalDate()).toString(),
+            category = request.category, note = request.note, fee = request.fee, dated = request.date != null
         ))
         entries.insert(lines.mapIndexed { index, line ->
             PostingRow(request.id, index, line.role, line.account, line.minor)

@@ -15,14 +15,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MigrationTest {
-    @Test fun encryptedV1AndSnapshotReconcile() = runBlocking {
+    @Test fun encryptedV1AndSnapshotReconcile() = reconcile(1)
+    @Test fun encryptedV2PreservesBudget() = reconcile(2)
+
+    private fun reconcile(version: Int) = runBlocking {
         System.loadLibrary("sqlcipher")
         val runner = InstrumentationRegistry.getInstrumentation()
         val context = runner.targetContext
         val name = "upgrade-" + UUID.randomUUID()
         val key = DatabaseKey(context, name)
-        val snapshot = File(context.noBackupFilesDir, "$name.v1.zip")
-        val schema = runner.context.assets.open("${BookDatabase::class.java.name}/1.json")
+        val snapshot = File(context.noBackupFilesDir, "$name.v$version.zip")
+        val schema = runner.context.assets.open("${BookDatabase::class.java.name}/$version.json")
             .bufferedReader().use { JSONObject(it.readText()) }.getJSONObject("database")
         val original = Request("old", Kind.EXPENSE, Money.parse("28"))
         val restored = File(context.cacheDir, name)
@@ -39,14 +42,17 @@ class MigrationTest {
                     val indices = table.optJSONArray("indices") ?: continue
                     for (i in 0 until indices.length()) create(indices.getJSONObject(i))
                 }
-                db.execSQL("INSERT INTO entry VALUES('old','EXPENSE',2800,'CNY','cash',NULL,NULL,1,'UTC','2026-12-01')")
+                db.execSQL("INSERT INTO entry(id,kind,minor,currency,account,destination,originalId,createdAt,zoneId,bookDate) VALUES('old','EXPENSE',2800,'CNY','cash',NULL,NULL,1,'UTC','2026-12-01')")
                 db.execSQL("INSERT INTO posting VALUES('old',0,'ACCOUNT','cash',-2800),('old',1,'EXPENSE',NULL,2800)")
-                db.version = 1
+                if (version == 2) db.execSQL("INSERT INTO budget VALUES('personal','CNY','2026-12',600000)")
+                db.version = version
             }
             val upgraded = BookDatabase.open(context, name)
             try {
                 val report = upgraded.overview(YearMonth.of(2026, 12)).first()
                 assertEquals(2800L, report.totals.expense)
+                if (version == 2) assertEquals(597200L, report.totals.remaining)
+                assertEquals("personal", report.latest.single().book)
                 assertEquals(original, report.latest.single().request())
                 assertEquals(-2800L, upgraded.entries().balance("cash", "CNY"))
                 assertFalse(LedgerWriter(upgraded).save(original))
@@ -61,7 +67,7 @@ class MigrationTest {
                 }
             }
             SQLiteDatabase.openDatabase(restored.path, key.load(), null, SQLiteDatabase.OPEN_READWRITE, null).use { db ->
-                assertEquals(1, db.version)
+                assertEquals(version, db.version)
                 db.rawQuery("SELECT minor FROM posting WHERE role='ACCOUNT'", null).use {
                     assertTrue(it.moveToFirst())
                     assertEquals(-2800L, it.getLong(0))

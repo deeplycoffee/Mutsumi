@@ -14,10 +14,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import io.github.deeplycoffee.mutsumi.Display
+import io.github.deeplycoffee.mutsumi.BookModel
 
 @Composable
-internal fun Settings(display: Display, update: (Display) -> Unit) {
+internal fun Settings(model: BookModel) {
+    val display = model.display
+    val update = model::changeDisplay
+    var manage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (manage) {
+        Catalog(model) { manage = false }
+        return
+    }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.verticalScroll(rememberScrollState())) {
         BookHeader("设置")
@@ -33,6 +40,11 @@ internal fun Settings(display: Display, update: (Display) -> Unit) {
             }
         } else BookHeader("小睦账本") { Text("本机加密存储", style = MaterialTheme.typography.labelMedium) }
         Column(Modifier.padding(Margin)) {
+            TextButton(onClick = { manage = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("账户与分类", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text("管理  ›")
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("外观", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().selectableGroup().clip(CircleShape).background(colors.primaryContainer)) {

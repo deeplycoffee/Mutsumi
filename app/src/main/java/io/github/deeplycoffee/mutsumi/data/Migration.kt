@@ -10,32 +10,51 @@ import java.util.zip.ZipOutputStream
 
 internal fun upgradeToMonthly(context: Context, name: String) = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        // Room holds the upgrade writer lock. Preserve committed WAL frames with the encrypted main file.
-        val source = context.getDatabasePath(name)
-        val backup = AtomicFile(File(context.noBackupFilesDir, "$name.v1.zip"))
-        val stream = backup.startWrite()
-        try {
-            val zip = ZipOutputStream(stream)
-            zip.setLevel(0)
-            for (file in listOf(source, File(source.path + "-wal"))) {
-                if (file != source && !file.exists()) continue
-                zip.putNextEntry(ZipEntry(file.name))
-                file.inputStream().use { it.copyTo(zip) }
-                zip.closeEntry()
-            }
-            zip.finish()
-            backup.finishWrite(stream)
-            zip.close()
-        } catch (failure: Exception) {
-            backup.failWrite(stream)
-            throw failure
-        }
-
+        snapshot(context, name, 1)
         db.execSQL("ALTER TABLE entry ADD COLUMN book TEXT NOT NULL DEFAULT 'personal'")
         db.execSQL("DROP INDEX index_entry_bookDate_createdAt_id")
         db.execSQL("CREATE INDEX index_entry_book_currency_bookDate_createdAt_id " +
             "ON entry(book,currency,bookDate,createdAt,id)")
         db.execSQL("CREATE TABLE budget(book TEXT NOT NULL, currency TEXT NOT NULL, " +
             "month TEXT NOT NULL, minor INTEGER NOT NULL, PRIMARY KEY(book,currency,month))")
+    }
+}
+
+private fun snapshot(context: Context, name: String, version: Int) {
+    // Room holds the upgrade writer lock. Preserve committed WAL frames with the encrypted main file.
+    val source = context.getDatabasePath(name)
+    val backup = AtomicFile(File(context.noBackupFilesDir, "$name.v$version.zip"))
+    val stream = backup.startWrite()
+    try {
+        val zip = ZipOutputStream(stream)
+        zip.setLevel(0)
+        for (file in listOf(source, File(source.path + "-wal"))) {
+            if (file != source && !file.exists()) continue
+            zip.putNextEntry(ZipEntry(file.name))
+            file.inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
+        }
+        zip.finish()
+        backup.finishWrite(stream)
+        zip.close()
+    } catch (failure: Exception) {
+        backup.failWrite(stream)
+        throw failure
+    }
+}
+
+internal fun upgradeToQuickEntry(context: Context, name: String) = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Chained upgrades run in a single transaction. Only snapshot the actual starting version.
+        if (db.version == 2) snapshot(context, name, 2)
+        db.execSQL("ALTER TABLE entry ADD COLUMN category TEXT")
+        db.execSQL("ALTER TABLE entry ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE entry ADD COLUMN fee INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE entry ADD COLUMN dated INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE TABLE choice(id TEXT NOT NULL PRIMARY KEY, type TEXT NOT NULL, " +
+            "name TEXT NOT NULL, archived INTEGER NOT NULL)")
+        seedChoices(db)
+        db.execSQL("INSERT OR IGNORE INTO choice SELECT DISTINCT account,'ACCOUNT',account,0 " +
+            "FROM posting WHERE role='ACCOUNT' AND account IS NOT NULL")
     }
 }

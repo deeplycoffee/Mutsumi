@@ -34,9 +34,9 @@ internal fun BookRoot(model: BookModel) {
                         pages.SaveableStateProvider(page.name) {
                             when (page) {
                                 Page.Home -> OverviewPage(model, home)
-                                Page.History -> History(model.rows, model.unavailable, display, history)
+                                Page.History -> History(model.rows, model.unavailable, display, history, model.choices)
                                 Page.Reports -> Reports()
-                                Page.Settings -> Settings(display, model::changeDisplay)
+                                Page.Settings -> Settings(model)
                             }
                         }
                     }
@@ -50,7 +50,7 @@ internal fun BookRoot(model: BookModel) {
 @Composable
 internal fun BookHeader(title: String, action: @Composable () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Margin).heightIn(min = 68.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Margin).heightIn(min = if (roomy()) 68.dp else 54.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)

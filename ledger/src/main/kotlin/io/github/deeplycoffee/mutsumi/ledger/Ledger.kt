@@ -1,6 +1,8 @@
 package io.github.deeplycoffee.mutsumi.ledger
 
-enum class Kind { EXPENSE, INCOME, TRANSFER, REFUND }
+enum class Kind { EXPENSE, INCOME, TRANSFER, REFUND, REPAYMENT;
+    val movesFunds get() = this == TRANSFER || this == REPAYMENT
+}
 enum class Role { ACCOUNT, EXPENSE, INCOME }
 
 data class Request(
@@ -9,7 +11,11 @@ data class Request(
     val amount: Money,
     val account: String = "cash",
     val destination: String? = null,
-    val originalId: String? = null
+    val originalId: String? = null,
+    val category: String? = null,
+    val note: String = "",
+    val date: java.time.LocalDate? = null,
+    val fee: Long = 0
 )
 
 data class Posting(val role: Role, val minor: Long, val account: String? = null)
@@ -27,7 +33,10 @@ object Ledger {
             require(existing == request) { "请求标识已用于不同交易" }
             return emptyList()
         }
-        require((request.kind == Kind.TRANSFER) == (request.destination != null))
+        require(request.kind.movesFunds == (request.destination != null))
+        require(request.fee >= 0 && (request.kind.movesFunds || request.fee == 0L))
+        require(request.category == null || request.kind == Kind.EXPENSE || request.kind == Kind.INCOME)
+        require(request.note.length <= 160)
         require((request.kind == Kind.REFUND) == (request.originalId != null))
         val units = request.amount.minor
         val debit = Posting(Role.ACCOUNT, -units, request.account)
@@ -35,9 +44,17 @@ object Ledger {
         return when (request.kind) {
             Kind.EXPENSE -> listOf(debit, Posting(Role.EXPENSE, units))
             Kind.INCOME -> listOf(credit, Posting(Role.INCOME, units))
-            Kind.TRANSFER -> {
+            Kind.TRANSFER, Kind.REPAYMENT -> {
                 require(!request.destination.isNullOrBlank() && request.destination != request.account)
-                listOf(debit, Posting(Role.ACCOUNT, units, request.destination))
+                require(units <= Long.MAX_VALUE - request.fee)
+                buildList {
+                    add(debit)
+                    add(Posting(Role.ACCOUNT, units, request.destination))
+                    if (request.fee > 0) {
+                        add(Posting(Role.ACCOUNT, -request.fee, request.account))
+                        add(Posting(Role.EXPENSE, request.fee))
+                    }
+                }
             }
             Kind.REFUND -> {
                 require(original != null && original.kind == Kind.EXPENSE)

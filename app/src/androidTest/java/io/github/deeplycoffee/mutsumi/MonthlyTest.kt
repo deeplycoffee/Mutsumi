@@ -61,6 +61,47 @@ class MonthlyTest {
         assertNull(db.overview(dec).first().totals.remaining)
     }
 
+    @Test fun transferFeesRefundsAndRepayment() = fixture { db ->
+        val w = writer(db, "2026-12-12")
+        val transfer = Request("t", Kind.TRANSFER, Money.parse("500"), "cash", "bank", fee = 200)
+        assertTrue(w.save(transfer))
+        assertFalse(w.save(transfer))
+        assertEquals(-50200L, db.entries().balance("cash", "CNY"))
+        assertEquals(50000L, db.entries().balance("bank", "CNY"))
+        val buy = Request("buy", Kind.EXPENSE, Money.parse("100"), "credit", category = "food", note = "午餐")
+        w.save(buy)
+        for (v in listOf("30", "20")) {
+            w.save(Request(v, Kind.REFUND, Money.parse(v), "credit", originalId = buy.id))
+        }
+        assertTrue(runCatching {
+            w.save(Request("bad", Kind.REFUND, Money.parse("51"), "credit", originalId = buy.id))
+        }.isFailure)
+        w.save(Request("pay", Kind.REPAYMENT, Money.parse("50"), "bank", "credit"))
+        assertEquals(0L, db.entries().balance("credit", "CNY"))
+        assertEquals(45000L, db.entries().balance("bank", "CNY"))
+        assertEquals(5200L, db.overview(dec).first().totals.expense)
+        assertEquals(buy, db.entries().find("buy")!!.request())
+        assertTrue(runCatching { w.save(buy.copy(note = "changed")) }.isFailure)
+    }
+
+    @Test fun backdateAndArchiveKeepHistory() = fixture { db ->
+        val card = Choice("custom", Group.ACCOUNT, "日常卡")
+        db.choices().put(card)
+        val w = writer(db, "2027-01-01")
+        val request = Request("old", Kind.INCOME, Money.parse("300"), card.id,
+            category = "salary", date = dec.atEndOfMonth())
+        w.save(request)
+        db.choices().put(card.copy(archived = true))
+        assertFalse(w.save(request))
+        assertTrue(runCatching { w.save(request.copy(id = "new")) }.isFailure)
+        assertEquals(30000L, db.overview(dec).first().totals.income)
+        assertEquals(0L, db.overview(dec.plusMonths(1)).first().totals.income)
+        assertTrue(runCatching {
+            w.save(Request("bad", Kind.REPAYMENT, Money.parse("5"), "cash", "bank"))
+        }.isFailure)
+        assertEquals(30000L, db.entries().balance(card.id, "CNY"))
+    }
+
     @Test fun completeMonthAndRefundDate() = fixture { db ->
         val old = writer(db, "2026-12-31")
         repeat(23) { old.save(Request("x$it", Kind.EXPENSE, Money.parse("10"))) }

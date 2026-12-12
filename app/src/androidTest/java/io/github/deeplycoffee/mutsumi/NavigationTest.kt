@@ -92,6 +92,26 @@ class NavigationTest {
         }
     }
 
+    @Test fun modesAndDraftSurviveRecreation() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            click("记一笔")
+            click("收入")
+            click("工资")
+            click("5")
+            find("保存收入")
+            screen.recreate()
+            find("¥ 5")
+            find("保存收入")
+            click("转账")
+            find("手续费")
+            find("保存转账")
+            click("还款")
+            find("信用卡  ›")
+            click("取消记账")
+            find("最近流水")
+        }
+    }
+
     @Test fun entrySurvivesRecreationAndBackReturnsToHistory() {
         ActivityScenario.launch(MainActivity::class.java).use { screen ->
             click("流水")

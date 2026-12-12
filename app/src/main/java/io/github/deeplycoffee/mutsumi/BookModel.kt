@@ -8,15 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.deeplycoffee.mutsumi.data.EntryRow
-import io.github.deeplycoffee.mutsumi.data.LedgerWriter
-import io.github.deeplycoffee.mutsumi.ledger.Kind
+import io.github.deeplycoffee.mutsumi.feature.entry.Draft
+import io.github.deeplycoffee.mutsumi.data.*
 import io.github.deeplycoffee.mutsumi.ledger.Money
-import io.github.deeplycoffee.mutsumi.ledger.Request
-import java.util.UUID
+import kotlinx.coroutines.flow.combine
 import java.time.YearMonth
-import io.github.deeplycoffee.mutsumi.data.Budget
-import io.github.deeplycoffee.mutsumi.data.overview
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.CancellationException
@@ -51,6 +47,36 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         }.apply()
     }
 
+    var choices by mutableStateOf(defaults)
+        private set
+    val balances = flow {
+        val db = withContext(Dispatchers.IO) { app.database }
+        emitAll(db.choices().balances())
+    }
+    var draft by mutableStateOf(Draft())
+        private set
+
+    fun updateDraft(next: Draft) {
+        if (saving || !editing || budgetMonth != null) return
+        draft = next
+        error = null
+    }
+
+    suspend fun storeChoice(item: Choice): Boolean {
+        if (item.name.isBlank() || item.name.length > 16 || item.id == "cash" && item.archived) return false
+        if (choices.any { it.id != item.id && it.name == item.name &&
+                (it.type == item.type || it.type.account && item.type.account) }) return false
+        return try {
+            val db = withContext(Dispatchers.IO) { app.database }
+            db.choices().put(item)
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     var editing by mutableStateOf(false)
         private set
 
@@ -71,6 +97,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         if (saving || editing == open || (open && SystemClock.uptimeMillis() < reopenAfter)) return
         budgetMonth = month
         existingBudget = limit
+        val last = preferences.getString("recentAccount", "cash")
+        draft = Draft(account = choices.find { it.id == last && !it.archived }?.id ?: "cash")
         editing = open
         amount = ""
         error = null
@@ -101,7 +129,12 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val db = withContext(Dispatchers.IO) { app.database }
-                db.entries().recent().collect { rows = it }
+                combine(db.entries().recent(), db.choices().observe()) { recent, items ->
+                    recent to items
+                }.collect { (recent, items) ->
+                    choices = items
+                    rows = recent
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -120,25 +153,40 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             error = "请输入正数，最多两位小数"
             return
         }
+        val request = if (month == null) {
+            if (draft.kind.movesFunds && draft.target == null) {
+                error = "请先选择不同的收款账户"
+                return
+            }
+            try {
+                draft.request(checkNotNull(money))
+            } catch (_: IllegalArgumentException) {
+                error = "请检查手续费与金额，最多两位小数"
+                return
+            }
+        } else null
         saving = true
         error = null
         viewModelScope.launch {
             try {
                 val db = withContext(Dispatchers.IO) { app.database }
                 when {
-                    month == null -> LedgerWriter(db).save(
-                        Request(UUID.randomUUID().toString(), Kind.EXPENSE, checkNotNull(money))
-                    )
+                    request != null -> {
+                        LedgerWriter(db).save(request)
+                        preferences.edit().putString("recentAccount", request.account).apply()
+                    }
+                    month == null -> error("缺少预算月份")
                     money == null -> db.months().remove("personal", "CNY", month.toString())
                     else -> db.months().put(Budget("personal", "CNY", month.toString(), money.minor))
                 }
                 reopenAfter = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout()
+                draft = Draft()
                 editing = false
                 amount = ""
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                error = "保存失败，请检查可用空间后重试"
+                error = "保存失败，请检查账户、分类和可用空间后重试"
             } finally {
                 saving = false
             }

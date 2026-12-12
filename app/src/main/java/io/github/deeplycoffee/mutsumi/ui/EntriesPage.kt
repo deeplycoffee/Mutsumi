@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import io.github.deeplycoffee.mutsumi.Display
 import io.github.deeplycoffee.mutsumi.R
 import io.github.deeplycoffee.mutsumi.data.EntryRow
+import io.github.deeplycoffee.mutsumi.data.Choice
 import io.github.deeplycoffee.mutsumi.ledger.Kind
 import io.github.deeplycoffee.mutsumi.ledger.Money
 import java.time.*
@@ -29,7 +30,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun History(
     rows: List<EntryRow>?, unavailable: Boolean, display: Display,
-    scroll: LazyListState
+    scroll: LazyListState, choices: List<Choice>
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = Section)) {
@@ -50,7 +51,7 @@ internal fun History(
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
                     }
-                    items(entries, key = { it.id }) { TransactionRow(it, display.privateMode, false) }
+                    items(entries, key = { it.id }) { TransactionRow(it, display.privateMode, false, choices) }
                 }
             }
         }
@@ -79,28 +80,53 @@ internal fun Cover(artwork: Boolean, compact: Boolean = false, content: @Composa
         content()
     }
 }
+internal fun categoryIcon(category: String?) = when (category) {
+    "food" -> R.drawable.ic_cup
+    "ride" -> R.drawable.ic_train
+    "daily" -> R.drawable.ic_bag
+    else -> R.drawable.ic_wallet
+}
+
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
-internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean) {
+internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
+    choices: List<Choice> = emptyList(), expenseDetail: Boolean = false
+) {
     val colors = MaterialTheme.colorScheme
     val (label, sign) = when (entry.kind) {
         Kind.EXPENSE -> "支出" to "−"
         Kind.INCOME -> "收入" to "+"
         Kind.REFUND -> "退款" to "+"
+        Kind.REPAYMENT -> "还款" to ""
         Kind.TRANSFER -> "转账" to ""
     }
-    val account = if (entry.account == "cash") "现金" else entry.account
+    fun title(id: String) = choices.find { it.id == id }?.name ?: id
+    val account = title(entry.account)
+    val transfer = entry.kind.movesFunds
+    val feeOnly = expenseDetail && transfer
+    val name = when {
+        feeOnly -> "${label}手续费"
+        transfer -> "$label · $account → ${title(checkNotNull(entry.destination))}"
+        entry.category != null -> "${title(entry.category)} · $account"
+        else -> account + label
+    }
     val time = Instant.ofEpochMilli(entry.createdAt).atZone(ZoneId.of(entry.zoneId)).format(clock)
     val currency = if (entry.currency == "CNY") "¥" else entry.currency + " "
-    val amount = if (hidden) "••••" else sign + currency + Money(entry.minor, entry.currency).decimal()
+    val amount = if (hidden) "••••" else if (feeOnly) "−" + currency + Money(entry.fee, entry.currency).decimal()
+        else sign + currency + Money(entry.minor, entry.currency).decimal()
     val separate = amount.length > 11 || LocalDensity.current.fontScale > 1.3f
     Column(Modifier.padding(horizontal = Margin).semantics(mergeDescendants = true) {}) {
         Row(Modifier.padding(vertical = if (roomy()) 17.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_wallet), null, tint = colors.primary)
+            Icon(painterResource(categoryIcon(entry.category)), null, tint = colors.primary)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(account + label)
+                Text(name)
+                if (!hidden && !feeOnly && entry.fee > 0) {
+                    Text("手续费 −" + currency + Money(entry.fee, entry.currency).decimal(),
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+                if (!hidden && entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
                 Text(if (showDate) "${entry.bookDate}  $time" else time,
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
