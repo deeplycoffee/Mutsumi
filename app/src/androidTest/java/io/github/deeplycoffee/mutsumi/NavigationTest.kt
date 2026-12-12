@@ -1,0 +1,96 @@
+package io.github.deeplycoffee.mutsumi
+
+import android.os.SystemClock
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.test.core.app.ActivityScenario
+import io.github.deeplycoffee.mutsumi.data.EntryRow
+import io.github.deeplycoffee.mutsumi.ledger.Kind
+import io.github.deeplycoffee.mutsumi.ui.BookTheme
+import io.github.deeplycoffee.mutsumi.ui.TransactionRow
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+
+class NavigationTest {
+    private val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+    private fun AccessibilityNodeInfo.match(label: String): AccessibilityNodeInfo? {
+        if (text?.toString() == label || contentDescription?.toString() == label) return this
+        for (index in 0 until childCount) getChild(index)?.match(label)?.let { return it }
+        return null
+    }
+
+    private fun find(label: String): AccessibilityNodeInfo {
+        val deadline = SystemClock.uptimeMillis() + 5000
+        while (SystemClock.uptimeMillis() < deadline) {
+            automation.rootInActiveWindow?.match(label)
+                ?.let { return it }
+            SystemClock.sleep(60)
+        }
+        error("未找到 $label")
+    }
+
+    private fun click(label: String) {
+        var node = find(label)
+        while (!node.isClickable) node = checkNotNull(node.parent) { "$label 不可点击" }
+        assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    @Test fun longAccountAndForeignAmountRemainReadable() {
+        val account = "城际交通联合储值账户（测试专用）"
+        val row = EntryRow("test", Kind.EXPENSE, 123456789, "HKD", account,
+            null, null, 0L, "UTC", "1970-01-01")
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            screen.onActivity { activity ->
+                activity.setContent { BookTheme(false) { TransactionRow(row, false, true) } }
+            }
+            find(account + "支出")
+            find("−HKD 1234567.89")
+        }
+    }
+
+    @Test fun privacyHidesDraftAndSecuresWindow() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            click("设置")
+            click("隐私模式")
+            try {
+                click("记一笔")
+                click("3")
+                click("6")
+                find("••••")
+                assertNull(automation.rootInActiveWindow.match("¥ 36"))
+                screen.onActivity { assertTrue(it.window.attributes.flags and FLAG_SECURE != 0) }
+            } finally {
+                screen.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                click("隐私模式")
+            }
+        }
+    }
+
+    @Test fun entrySurvivesRecreationAndBackReturnsToHistory() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            click("流水")
+            find("最近 20 笔")
+            click("记一笔")
+            click("2")
+            click("8")
+            find("¥ 28")
+            screen.recreate()
+            find("¥ 28")
+            screen.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            find("最近 20 笔")
+            click("记一笔")
+            find("¥ 0.00")
+            click("取消记账")
+            find("最近 20 笔")
+            click("统计")
+            find("统计功能开发中")
+            click("设置")
+            find("隐私模式")
+            click("总览")
+            find("最近流水")
+        }
+    }
+}
