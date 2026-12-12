@@ -57,8 +57,8 @@ class NavigationTest {
             click("隐私模式")
             try {
                 click("记一笔")
-                click("3")
-                click("6")
+                click("数字 3")
+                click("数字 6")
                 find("••••")
                 assertNull(automation.rootInActiveWindow.match("¥ 36"))
                 screen.onActivity { assertTrue(it.window.attributes.flags and FLAG_SECURE != 0) }
@@ -97,7 +97,7 @@ class NavigationTest {
             click("记一笔")
             click("收入")
             click("工资")
-            click("5")
+            click("数字 5")
             find("保存收入")
             screen.recreate()
             find("¥ 5")
@@ -115,25 +115,47 @@ class NavigationTest {
     @Test fun entrySurvivesRecreationAndBackReturnsToHistory() {
         ActivityScenario.launch(MainActivity::class.java).use { screen ->
             click("流水")
-            find("最近 20 笔")
+            find("月历")
             click("记一笔")
-            click("2")
-            click("8")
+            click("数字 2")
+            click("数字 8")
             find("¥ 28")
             screen.recreate()
             find("¥ 28")
             screen.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            find("最近 20 笔")
+            find("月历")
             click("记一笔")
             find("¥ 0.00")
             click("取消记账")
-            find("最近 20 笔")
+            find("月历")
             click("统计")
             find("统计功能开发中")
             click("设置")
             find("隐私模式")
             click("总览")
             find("最近流水")
+        }
+    }
+
+    @Test fun historyCalendarFiltersAndSelectionSurviveRecreation() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            click("流水")
+            find("月历")
+            click("周历")
+            find("筛选")
+            find("搜索备注")
+            screen.recreate()
+            find("周历")
+            click("筛选")
+            find("组合筛选")
+            find("显示已撤销")
+            click("清除筛选")
+            click("多选")
+            find("完成")
+            screen.recreate()
+            find("完成")
+            click("完成")
+            find("流水")
         }
     }
 }

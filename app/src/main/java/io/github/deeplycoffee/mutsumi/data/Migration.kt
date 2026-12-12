@@ -58,3 +58,10 @@ internal fun upgradeToQuickEntry(context: Context, name: String) = object : Migr
             "FROM posting WHERE role='ACCOUNT' AND account IS NOT NULL")
     }
 }
+
+internal fun upgradeToHistory(context: Context, name: String) = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        if (db.version == 3) snapshot(context, name, 3)
+        db.execSQL("ALTER TABLE entry ADD COLUMN voided INTEGER NOT NULL DEFAULT 0")
+    }
+}

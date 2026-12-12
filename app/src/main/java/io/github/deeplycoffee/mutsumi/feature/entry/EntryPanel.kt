@@ -94,6 +94,7 @@ private fun AmountPad(enabled: Boolean, press: (String) -> Unit) {
                         modifier = Modifier.weight(1f).heightIn(min = if (roomy()) 68.dp else 48.dp).semantics {
                             if (key == '⌫') contentDescription = "退格"
                             if (key == '.') contentDescription = "小数点"
+                            if (key.isDigit()) contentDescription = "数字 $key"
                         }
                     ) {
                         Box(contentAlignment = Alignment.Center) {

@@ -22,7 +22,8 @@ data class EntryRow(
     val category: String? = null,
     @ColumnInfo(defaultValue = "''") val note: String = "",
     @ColumnInfo(defaultValue = "0") val fee: Long = 0,
-    @ColumnInfo(defaultValue = "0") val dated: Boolean = false
+    @ColumnInfo(defaultValue = "0") val dated: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val voided: Boolean = false
 ) {
     fun request() = Request(id, kind, Money(minor, currency), account, destination, originalId,
         category, note, if (dated) java.time.LocalDate.parse(bookDate) else null, fee)
@@ -48,29 +49,39 @@ interface Entries {
     @Query("SELECT * FROM entry WHERE id = :id")
     suspend fun find(id: String): EntryRow?
 
-    @Query("SELECT COALESCE(SUM(minor),0) FROM entry WHERE originalId = :id AND kind = 'REFUND'")
+    @Query("SELECT COALESCE(SUM(minor),0) FROM entry WHERE originalId = :id AND kind = 'REFUND' AND voided=0")
     suspend fun refunded(id: String): Long
 
-    @Query("SELECT * FROM entry WHERE book='personal' ORDER BY bookDate DESC, createdAt DESC, id DESC LIMIT 20")
+    @Query("SELECT * FROM entry WHERE book='personal' AND voided=0 ORDER BY bookDate DESC, createdAt DESC, id DESC LIMIT 20")
     fun recent(): Flow<List<EntryRow>>
 
     @Query("SELECT COALESCE(SUM(p.minor),0) FROM posting p JOIN entry e ON e.id=p.entryId " +
-        "WHERE p.role='EXPENSE' AND e.currency=:currency")
+        "WHERE p.role='EXPENSE' AND e.currency=:currency AND e.voided=0")
     suspend fun netExpense(currency: String): Long
 
+    @Query("SELECT * FROM entry WHERE id IN (:ids)")
+    suspend fun findAll(ids: List<String>): List<EntryRow>
+
     @Query("SELECT COALESCE(SUM(p.minor),0) FROM posting p JOIN entry e ON e.id=p.entryId " +
-        "WHERE p.role='ACCOUNT' AND p.account=:account AND e.currency=:currency")
+        "WHERE p.role='ACCOUNT' AND p.account=:account AND e.currency=:currency AND e.voided=0")
     suspend fun balance(account: String, currency: String): Long
+
+    @Query("SELECT id FROM entry WHERE originalId=:id AND kind='REFUND' AND voided=0")
+    suspend fun activeRefundIds(id: String): List<String>
+
+    @Update
+    suspend fun update(entries: List<EntryRow>)
 
     @Insert suspend fun insert(entry: EntryRow)
     @Insert suspend fun insert(lines: List<PostingRow>)
 }
 
-@Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class], version = 3, exportSchema = true)
+@Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class], version = 4, exportSchema = true)
 abstract class BookDatabase : RoomDatabase() {
     abstract fun entries(): Entries
     abstract fun choices(): Choices
     abstract fun months(): Months
+    abstract fun history(): HistoryDao
 
     companion object {
         fun open(context: Context, name: String = "book.db"): BookDatabase {
@@ -78,7 +89,7 @@ abstract class BookDatabase : RoomDatabase() {
             val secret = DatabaseKey(context, name).load()
             return Room.databaseBuilder(context.applicationContext, BookDatabase::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(secret))
-                .addMigrations(upgradeToMonthly(context, name), upgradeToQuickEntry(context, name))
+                .addMigrations(upgradeToMonthly(context, name), upgradeToQuickEntry(context, name), upgradeToHistory(context, name))
                 .addCallback(object : Callback() {
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = seedChoices(db)
                 })

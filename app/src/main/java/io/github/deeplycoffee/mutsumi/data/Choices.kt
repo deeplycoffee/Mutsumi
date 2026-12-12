@@ -41,7 +41,7 @@ interface Choices {
     suspend fun find(id: String): Choice?
 
     @Query("""SELECT p.account, SUM(p.minor) AS minor FROM posting p JOIN entry e ON p.entryId=e.id
-        WHERE e.book='personal' AND e.currency='CNY' AND p.role='ACCOUNT' GROUP BY p.account""")
+        WHERE e.book='personal' AND e.currency='CNY' AND e.voided=0 AND p.role='ACCOUNT' GROUP BY p.account""")
     fun balances(): Flow<List<Balance>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

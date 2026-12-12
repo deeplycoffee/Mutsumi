@@ -3,8 +3,10 @@ package io.github.deeplycoffee.mutsumi
 import android.app.Application
 import android.os.SystemClock
 import android.view.ViewConfiguration
+import androidx.room.withTransaction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -112,8 +114,83 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         private set
     var rows by mutableStateOf<List<EntryRow>?>(null)
         private set
+    var historyRows by mutableStateOf<List<EntryRow>?>(null)
+        private set
+    var historyDays by mutableStateOf<List<DayTotal>>(emptyList())
+        private set
+    var historyCalendarDays by mutableStateOf<List<DayTotal>>(emptyList())
+        private set
+    var historyLoading by mutableStateOf(false)
+        private set
+    var historyHasMore by mutableStateOf(false)
+        private set
+    var historyError by mutableStateOf<String?>(null)
+        private set
+    var historyRevision by mutableIntStateOf(0)
+        private set
+    var historyLoadedFilter by mutableStateOf<HistoryFilter?>(null)
+        private set
+    private var historyFilter: HistoryFilter? = null
+    private var historyRequest = 0
+    private val historyPageSize = 40
     var unavailable by mutableStateOf(false)
         private set
+
+    fun loadHistory(filter: HistoryFilter, append: Boolean = false) {
+        if (append && (historyLoading || !historyHasMore || historyFilter != filter)) return
+        if (!append && historyFilter == filter && (historyLoadedFilter == filter || historyLoading)) return
+        if (!append) {
+            historyRequest++
+            historyFilter = filter
+            historyLoadedFilter = null
+            historyRows = emptyList()
+            historyDays = emptyList()
+            historyCalendarDays = emptyList()
+            historyHasMore = false
+            historyError = null
+        }
+        val request = historyRequest
+        val offset = if (append) historyRows?.size ?: 0 else 0
+        historyLoading = true
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val database = app.database
+                    database.withTransaction {
+                        val dao = database.history()
+                        val page = dao.page(filter, historyPageSize, offset)
+                        val days = dao.days(filter)
+                        val calendarDays = if (filter.selectedDate != null && filter.rangeStart == null) {
+                            dao.days(filter.copy(selectedDate = null))
+                        } else days
+                        Triple(page, days, calendarDays)
+                    }
+                }
+                if (request == historyRequest) {
+                    historyRows = if (append) (historyRows.orEmpty() + result.first) else result.first
+                    historyDays = result.second
+                    historyCalendarDays = result.third
+                    historyHasMore = result.first.size == historyPageSize
+                    historyError = null
+                    historyLoadedFilter = filter
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (request == historyRequest) historyError = "流水读取失败，请稍后重试。"
+            } finally {
+                if (request == historyRequest) historyLoading = false
+            }
+        }
+    }
+
+    suspend fun voidHistory(ids: List<String>): Boolean = withContext(Dispatchers.IO) {
+        LedgerWriter(app.database).void(ids)
+    }.also { changed -> if (changed) { historyLoadedFilter = null; historyRevision++ } }
+
+    suspend fun restoreHistory(ids: List<String>): Boolean = withContext(Dispatchers.IO) {
+        LedgerWriter(app.database).restore(ids)
+    }.also { changed -> if (changed) { historyLoadedFilter = null; historyRevision++ } }
 
     fun press(key: String) {
         if (!editing || saving) return
@@ -172,7 +249,10 @@ class BookModel(application: Application) : AndroidViewModel(application) {
                 val db = withContext(Dispatchers.IO) { app.database }
                 when {
                     request != null -> {
-                        LedgerWriter(db).save(request)
+                        if (LedgerWriter(db).save(request)) {
+                            historyLoadedFilter = null
+                            historyRevision++
+                        }
                         preferences.edit().putString("recentAccount", request.account).apply()
                     }
                     month == null -> error("缺少预算月份")

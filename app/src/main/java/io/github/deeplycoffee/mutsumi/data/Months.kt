@@ -14,7 +14,7 @@ data class Budget(val book: String, val currency: String, val month: String, val
 data class Overview(val totals: MonthlyTotals, val latest: List<EntryRow>)
 
 private const val SCOPE = """
-    WHERE e.book=:book AND e.currency=:currency AND e.bookDate>=:start AND e.bookDate<:end
+    WHERE e.book=:book AND e.currency=:currency AND e.bookDate>=:start AND e.bookDate<:end AND e.voided=0
 """
 
 @Dao

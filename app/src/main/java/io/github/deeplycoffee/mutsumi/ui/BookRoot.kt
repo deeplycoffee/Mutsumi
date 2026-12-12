@@ -34,7 +34,7 @@ internal fun BookRoot(model: BookModel) {
                         pages.SaveableStateProvider(page.name) {
                             when (page) {
                                 Page.Home -> OverviewPage(model, home)
-                                Page.History -> History(model.rows, model.unavailable, display, history, model.choices)
+                                Page.History -> History(model, model.unavailable, display, history, model.choices)
                                 Page.Reports -> Reports()
                                 Page.Settings -> Settings(model)
                             }

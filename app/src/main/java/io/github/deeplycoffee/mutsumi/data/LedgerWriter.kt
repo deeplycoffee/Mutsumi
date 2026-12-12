@@ -38,4 +38,36 @@ class LedgerWriter(
         })
         true
     }
+
+    suspend fun void(ids: List<String>): Boolean = setVoided(ids, expected = false, voided = true)
+
+    suspend fun restore(ids: List<String>): Boolean = setVoided(ids, expected = true, voided = false)
+
+    private suspend fun setVoided(ids: List<String>, expected: Boolean, voided: Boolean): Boolean =
+        db.withTransaction {
+            val selected = ids.distinct()
+            if (selected.isEmpty()) return@withTransaction false
+            val entries = db.entries()
+            val rows = entries.findAll(selected)
+            if (rows.size != selected.size || rows.any { it.book != "personal" || it.voided != expected }) {
+                return@withTransaction false
+            }
+
+            val selectedIds = selected.toSet()
+            if (voided) {
+                for (row in rows.filter { it.kind != Kind.REFUND }) {
+                    if (entries.activeRefundIds(row.id).any { it !in selectedIds }) return@withTransaction false
+                }
+            } else {
+                for (row in rows.filter { it.kind == Kind.REFUND }) {
+                    val original = row.originalId?.let { entries.find(it) }
+                    if (original == null || original.voided && original.id !in selectedIds) {
+                        return@withTransaction false
+                    }
+                }
+            }
+
+            entries.update(rows.map { it.copy(voided = voided) })
+            true
+        }
 }

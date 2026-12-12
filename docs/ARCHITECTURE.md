@@ -8,7 +8,9 @@
 
 M05 由 feature/entry/Draft 组织草稿和金额校验，QuickFields 管理选择与弹窗，EntryPanel 沿用 AmountPad。BookModel 只在成功提交后更新最近付款账户 ID。ui/Catalog 按需订阅人民币账户余额，离开页面停止订阅。data/Choices 管理账户、信用卡和两套分类。LedgerWriter 在同一事务校验有效选项并交给 ledger/Ledger 生成分录。仍为两个模块，没有新增依赖。后续按账户或分类查历史用稳定 ID，显示名称从当前字典映射。
 
-M04 的 ui/OverviewPage 按所选年月和明细类型订阅 BookModel.report。data/Months 用 Room 失效通知触发查询，在同一只读事务中取分录汇总、预算和稳定排序的交易行。总览取三笔，点数字按分录角色筛选，明细按 50 笔递增加载。历史页最近 20 笔仍独立。ledger/MonthlyTotals 负责结余、预算余额和用量，金额以分计算，浮点只供进度条绘制。预算和交易共用输入面板，预算设置不生成交易。Room v2 迁移见[数据契约](DATABASE.md)，androidTest 单独读取历史 schema，无运行时依赖变动。
+M06 将历史查询放在 data/History.kt 与 Room 的 HistoryDao；40 笔分页、日汇总与月份标记在同一数据库事务读取，查询按日期、时间与 ID 稳定排序。ui/HistoryPage 将列表、周历、月历和组合筛选保持为同一 HistoryFilter，ui/EntriesPage 继续放置交易行和封面组件。撤销与恢复由 LedgerWriter 原子改写 entry.voided，posting 永不删除；月报、余额、退款校验都排除已撤销记录。Room 升至 v4，只新增默认 false 的状态列并保存 v3 加密快照；没有新模块、依赖或后台常驻任务。
+
+M04 的 ui/OverviewPage 按所选年月和明细类型订阅 BookModel.report。data/Months 用 Room 失效通知触发查询，在同一只读事务中取分录汇总、预算和稳定排序的交易行。总览取三笔，点数字按分录角色筛选，明细按 50 笔递增加载。M06 历史页在 data/HistoryDao 分页，金额和日期汇总与筛选口径一致，具体行为见上文及 [M06 验收](M06.md)。ledger/MonthlyTotals 负责结余、预算余额和用量，金额以分计算，浮点只供进度条绘制。预算和交易共用输入面板，预算设置不生成交易。Room 迁移见[数据契约](DATABASE.md)，androidTest 单独读取历史 schema，无运行时依赖变动。
 
 M03 实际入口为根包 MainActivity、BookModel 和 ui/BookRoot。四个页面共用一个模型，保留各自可保存状态，列表状态提升到根层，按交易 ID 稳定定位。feature/entry 处理临时操作，提交仍经 LedgerWriter。草稿只留在模型内，进程被回收后丢弃，不自动重提。ui/Theme 管理调色、字号与窗口分档。未增加依赖、模块或数据库版本。
 

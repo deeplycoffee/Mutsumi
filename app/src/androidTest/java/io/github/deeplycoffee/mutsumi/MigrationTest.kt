@@ -17,6 +17,7 @@ import org.junit.Test
 class MigrationTest {
     @Test fun encryptedV1AndSnapshotReconcile() = reconcile(1)
     @Test fun encryptedV2PreservesBudget() = reconcile(2)
+    @Test fun encryptedV3AddsReversibleHistoryWithoutChangingBalances() = reconcile(3)
 
     private fun reconcile(version: Int) = runBlocking {
         System.loadLibrary("sqlcipher")
@@ -45,6 +46,7 @@ class MigrationTest {
                 db.execSQL("INSERT INTO entry(id,kind,minor,currency,account,destination,originalId,createdAt,zoneId,bookDate) VALUES('old','EXPENSE',2800,'CNY','cash',NULL,NULL,1,'UTC','2026-12-01')")
                 db.execSQL("INSERT INTO posting VALUES('old',0,'ACCOUNT','cash',-2800),('old',1,'EXPENSE',NULL,2800)")
                 if (version == 2) db.execSQL("INSERT INTO budget VALUES('personal','CNY','2026-12',600000)")
+                if (version == 3) db.execSQL("INSERT INTO budget VALUES('personal','CNY','2026-12',600000)")
                 db.version = version
             }
             val upgraded = BookDatabase.open(context, name)
@@ -55,6 +57,10 @@ class MigrationTest {
                 assertEquals("personal", report.latest.single().book)
                 assertEquals(original, report.latest.single().request())
                 assertEquals(-2800L, upgraded.entries().balance("cash", "CNY"))
+                assertEquals(false, upgraded.entries().find("old")!!.voided)
+                val history = HistoryFilter(month = "2026-12")
+                assertEquals(2800L, upgraded.history().days(history.start, history.end, history.kind,
+                    history.account, history.category, history.text, history.showVoided).sumOf { it.expense })
                 assertFalse(LedgerWriter(upgraded).save(original))
             } finally {
                 upgraded.close()
