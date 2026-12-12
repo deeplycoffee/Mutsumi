@@ -45,6 +45,8 @@ app/src/androidTest/                 迁移、恢复、Compose 与平台测试
 
 ## 构建和演进
 
-- M02 先盘点 JDK、SDK、设备，再确定兼容的 Kotlin、AGP、Gradle、Compose BOM、Room 版本及最低系统，提交锁定版本、校验值和可复现构建命令。当前目录未配置工具链，不能把计划命令当已运行结果。
-- Wrapper 就绪后的 Windows 基线为 `.\gradlew.bat :ledger:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`。接入设备后再跑 `.\gradlew.bat :app:connectedDebugAndroidTest`。通知、冷启动、耗电与备份仍需真机测量。
+- M02 采用 JDK 17、Gradle 8.11.1（Wrapper 固定 SHA-256）、AGP 8.9.2、Kotlin 2.1.20、KSP 2.1.20-1.0.32、Compose BOM 2025.04.01、Room 2.7.1 和 SQLCipher Android 4.9.0。minSdk 26，compileSdk/targetSdk 35。依赖版本以 [版本目录](../gradle/libs.versions.toml) 为准。发布前复核目标 API 要求、原生库兼容性与 SQLCipher 许可声明。
+- Windows 安装 JDK 17，配置 JAVA_HOME 和 ANDROID_HOME，SDK 包含 platforms;android-35、build-tools;35.0.0 和 platform-tools。使用项目 Wrapper。调试验证命令见 [M02](M02.md)。
+- 当前 MainActivity.kt 包含 Application、入口与最小录入页。BookModel.kt 管理录入状态。data/LedgerWriter.kt 持有唯一写事务，BookDatabase.kt 放置表和 DAO，DatabaseKey.kt 负责密钥。ledger 暂用同一包。KSP 生成的 Room schema 纳入版本控制。
+- 调试源集隔离通知探针和密码样例。通知服务只接受本应用合成消息，仅记录连接状态与固定成功标志。正式采集须另行完成授权、脱敏、持久队列和真实渠道适配。
 - 现在只承诺 Android 交付。未来 iOS 可复用交换格式、金额规则样例和验收数据。纯 JVM 模块迁移到 Kotlin Multiplatform 前先验证依赖，不预设原生通知机制可跨端共用。

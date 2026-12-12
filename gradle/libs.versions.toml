@@ -1,0 +1,24 @@
+[versions]
+kotlin = "2.1.20"
+agp = "8.9.2"
+room = "2.7.1"
+ksp = "2.1.20-1.0.32"
+
+[plugins]
+android = { id = "com.android.application", version.ref = "agp" }
+jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlinAndroid = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+
+[libraries]
+junit = "junit:junit:4.13.2"
+activity = "androidx.activity:activity-compose:1.10.1"
+viewmodel = "androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7"
+compose-bom = "androidx.compose:compose-bom:2025.04.01"
+material = { module = "androidx.compose.material3:material3" }
+room = { module = "androidx.room:room-runtime", version.ref = "room" }
+compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+cipher = "net.zetetic:sqlcipher-android:4.9.0"
+runner = "androidx.test:runner:1.6.2"
+androidJunit = "androidx.test.ext:junit:1.2.1"
