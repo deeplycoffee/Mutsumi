@@ -15,6 +15,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class CaptureSettings(private val context: Context) {
+    fun smsAccess() = context.checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
     private val prefs = context.getSharedPreferences("capture", 0)
     val component = ComponentName(context, PaymentService::class.java)
     fun granted() = if (Build.VERSION.SDK_INT >= 27)
@@ -25,7 +27,7 @@ class CaptureSettings(private val context: Context) {
     fun enabled(source: Source? = null) = prefs.getBoolean(source?.name ?: "enabled", false)
     fun set(source: Source?, value: Boolean) {
         prefs.edit { putBoolean(source?.name ?: "enabled", value) }
-        if (value && granted() && !PaymentService.connected.value)
+        if (value && source != Source.Receipt && granted() && !PaymentService.connected.value)
             NotificationListenerService.requestRebind(component)
     }
     fun missed() = prefs.getBoolean("gap", false)
@@ -71,33 +73,54 @@ class PaymentService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val source = Source.entries.find { it.appId == sbn.packageName } ?: return
-        if (!connected.value || !settings.enabled() || !settings.enabled(source)) return
-        ChannelCheck.record(source, "收到通知 · 已过滤消息或摘要")
-        val n = sbn.notification
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0 ||
-            n.category in listOf(Notification.CATEGORY_MESSAGE, Notification.CATEGORY_PROMO) ||
-            n.extras.containsKey(Notification.EXTRA_MESSAGES)) return
+        if (!connected.value || !settings.enabled()) return
+        val source = when (sbn.packageName) {
+            Source.WeChat.appId -> Source.WeChat
+            Source.Alipay.appId -> Source.Alipay
+            Source.Bank.appId -> Source.Bank
+            else -> if (settings.enabled(Source.Sms) && !settings.smsAccess() &&
+                sbn.packageName == android.provider.Telephony.Sms.getDefaultSmsPackage(this)) Source.Sms else return
+        }
+        if (!settings.enabled(source)) return
         ChannelCheck.record(source, "收到通知 · 缺少标题或正文")
+        val n = sbn.notification
         val title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
-        val body = (n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-            ?: n.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: return
+        val bodies = listOf(Notification.EXTRA_BIG_TEXT, Notification.EXTRA_TEXT)
+            .mapNotNull { n.extras.getCharSequence(it)?.toString() }.distinct()
+        if (bodies.isEmpty()) return
+        val time = n.`when`.takeIf { it > 0 } ?: sbn.postTime
         ChannelCheck.record(source, "收到通知 · 未匹配模板")
-        val payment = PaymentParser.parse(source, sbn.key, n.`when`.takeIf { it > 0 } ?: sbn.postTime,
-            title, body) ?: return
+        val summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
+        val message = n.category == Notification.CATEGORY_MESSAGE || n.extras.containsKey(Notification.EXTRA_MESSAGES)
+        if (n.category == Notification.CATEGORY_PROMO) return
+        val payment = bodies.firstNotNullOfOrNull { body ->
+            when {
+                source == Source.Sms -> BankText.parse(title, body, time)
+                source == Source.WeChat && (message || summary) -> PaymentParser.wechat(sbn.key, time, title, body)
+                message || summary -> null
+                else -> PaymentParser.parse(source, sbn.key, time, title, body)
+            }
+        } ?: return
         ChannelCheck.record(source, "已匹配模板")
         scope.launch {
             try {
                 if (!connected.value || !settings.enabled() || !settings.enabled(source) || !settings.granted()) return@launch
-                check(getSystemService(UserManager::class.java).isUserUnlocked)
-                (application as BookApplication).database.receive(payment)?.let { row ->
-                    runCatching { Reminder(this@PaymentService).post(row.id) }
-                }
+                saveCapture(payment)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 settings.gap(true)
             }
         }
+    }
+}
+
+internal suspend fun Context.saveCapture(payment: Payment) {
+    check(getSystemService(UserManager::class.java).isUserUnlocked)
+    val settings = CaptureSettings(this)
+    if (!settings.enabled(payment.source)) return
+    if (payment.source != Source.Receipt && (!settings.enabled() || !settings.granted())) return
+    (applicationContext as BookApplication).database.receive(payment)?.let { row ->
+        runCatching { Reminder(this).post(row.id) }
     }
 }

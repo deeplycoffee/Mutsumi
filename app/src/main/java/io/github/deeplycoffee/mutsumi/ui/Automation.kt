@@ -69,6 +69,14 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = (context as MainActivity).lifecycle
     var granted by remember { mutableStateOf(settings.granted()) }
+    var smsGranted by remember { mutableStateOf(settings.smsAccess()) }
+    var sms by remember { mutableStateOf(settings.enabled(Source.Sms)) }
+    var receipt by remember { mutableStateOf(settings.enabled(Source.Receipt)) }
+    val pageConnected by ReceiptService.connected.collectAsState()
+    var consent by remember { mutableStateOf<Source?>(null) }
+    val allowSms = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { smsGranted = settings.smsAccess() }
     var enabled by remember { mutableStateOf(settings.enabled()) }
     var missing by remember { mutableStateOf(settings.missed()) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -82,6 +90,7 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 granted = settings.granted()
+                smsGranted = settings.smsAccess()
                 missing = settings.missed()
                 if (!granted) { settings.set(null, false); enabled = false }
             }
@@ -114,22 +123,45 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
             if (missing) TextButton({ settings.gap(false); missing = false }) {
                 Text("有提醒未能保存，请用 ＋ 补记。知道了")
             }
+            SectionLabel("最近识别    " + (recent.firstOrNull()?.let { stamp(it.received) } ?: "暂无记录"))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton({ records = true }, Modifier.weight(1f)) { Text("识别记录") }
+                Button({ sample = Source.WeChat }, Modifier.weight(1f)) { Text("测试识别") }
+            }
             SectionLabel("支付来源偏好")
-            Source.entries.forEach { source ->
+            listOf(Source.WeChat, Source.Alipay, Source.Bank).forEach { source ->
                 var on by remember { mutableStateOf(settings.enabled(source)) }
                 MenuLine(source.title, if (on) "先确认" else "关闭",
                     when (source) {
                         Source.WeChat -> R.drawable.ic_wechat
                         Source.Alipay -> R.drawable.ic_alipay
-                        Source.Bank -> R.drawable.ic_wallet
+                        else -> R.drawable.ic_wallet
                     }) {
                     on = !on
                     settings.set(source, on)
                 }
                 HorizontalDivider()
             }
-            Text("仅匹配已打开来源的人民币支出与退款模板。前台支付或隐藏通知可能漏记，三个渠道均待真机验证。",
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Option("银行短信", if (!sms) "中国银行、招商银行、工商银行" else
+                if (smsGranted) "接收新短信 · 不查历史" else "只匹配默认短信应用通知", sms) {
+                settings.set(Source.Sms, it)
+                sms = it
+            }
+            if (sms && !smsGranted) TextButton({ consent = Source.Sms }) { Text("可选 · 直接接收银行短信") }
+            Option("微信成功页", if (receipt && pageConnected) "已连接 · 尝试补全商家"
+                else "可选 · 需单独授权无障碍服务", receipt) {
+                if (it && pageConnected) {
+                    settings.set(Source.Receipt, true)
+                    receipt = true
+                } else if (it) consent = Source.Receipt else {
+                    settings.set(Source.Receipt, false)
+                    receipt = false
+                }
+            }
+            if (receipt || pageConnected) TextButton({ consent = Source.Receipt }) {
+                Text(if (pageConnected) "管理系统无障碍授权" else "连接微信成功页")
+            }
+            WechatFile(model)
             val reminder = model.reminder
             var remind by remember { mutableStateOf(reminder.enabled) }
             val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -154,11 +186,6 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                     TextButton({ scope.launch { runCatching { model.removeRule(rule) }.onFailure { message = "移除失败" } } }) { Text("移除") }
                 }
             }
-            SectionLabel("最近识别    " + (recent.firstOrNull()?.let { stamp(it.received) } ?: "暂无记录"))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton({ records = true }, Modifier.weight(1f)) { Text("识别记录") }
-                Button({ sample = Source.WeChat }, Modifier.weight(1f)) { Text("测试识别") }
-            }
             val checks by ChannelCheck.results.collectAsState()
             if (checks.isNotEmpty()) {
                 var expired by remember { mutableStateOf(ChannelCheck.expired()) }
@@ -168,11 +195,11 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 }
                 SectionLabel(if (expired) "检测已结束" else "检测中 · 5 分钟内有效")
                 checks.forEach { (source, result) -> Text(source.title + " · " + result) }
-                Text("只在内存显示检测结果，正常识别仍会生成待确认项。", style = MaterialTheme.typography.bodyMedium)
+                Text("检测状态仅留在内存，正常识别仍会生成待确认项。", style = MaterialTheme.typography.bodyMedium)
                 TextButton({ ChannelCheck.finish() }) { Text("结束并清除") }
-            } else if (granted && enabled && connected) {
+            } else if ((granted && enabled && connected) || (receipt && pageConnected)) {
                 TextButton({
-                    val sources = Source.entries.filter { settings.enabled(it) }
+                    val sources = Source.entries.filter { settings.enabled(it) && (it == Source.Receipt || enabled) }
                     if (sources.isEmpty()) message = "请先开启一个支付来源"
                     else { message = null; ChannelCheck.start(sources) }
                 }) { Text("检测真实通知 · 5 分钟") }
@@ -180,6 +207,24 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
             message?.let { Text(it) }
             Spacer(Modifier.height(Section))
         }
+    }
+    consent?.let { source ->
+        val bank = source == Source.Sms
+        AlertDialog(onDismissRequest = { consent = null }, title = { Text(source.title) },
+            text = { Text(if (bank) "此权限允许接收所有新短信。仅处理三家银行服务号的扣款格式，不保存短信、卡号或余额。拒绝时继续尝试短信通知。可在系统设置撤权。"
+                else "系统无障碍授权可访问微信界面内容。仅在识别到支付成功与返回商家时尝试读取商家和金额，不截图、不点击。此入口独立于通知开关，关闭后可在系统撤权。") },
+            confirmButton = { TextButton({
+                consent = null
+                if (bank) allowSms.launch(android.Manifest.permission.RECEIVE_SMS)
+                else {
+                    if (!pageConnected || receipt) {
+                        settings.set(Source.Receipt, true)
+                        receipt = true
+                    }
+                    runCatching { context.startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        .onFailure { message = "请从系统无障碍设置中管理小睦账本" }
+                }
+            }) { Text("前往授权") } }, dismissButton = { TextButton({ consent = null }) { Text("取消") } })
     }
     if (permission) AlertDialog(onDismissRequest = { permission = false },
         title = { Text("通知使用权") },
@@ -194,7 +239,7 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
         val result = PaymentParser.parse(source, "demo", 1, source.title, "支付成功28.00元，商户：雨窗咖啡")
         AlertDialog(onDismissRequest = { sample = null }, title = { Text("测试识别") }, text = {
             Column {
-                Source.entries.forEach { item ->
+                listOf(Source.WeChat, Source.Alipay, Source.Bank).forEach { item ->
                     TextButton({ sample = item }) { Text(if (item == source) "✓  " + item.title else item.title) }
                 }
                 Text(result?.let { "支出  " + yuan(it.minor!!, model.display.privateMode) } ?: "未匹配")

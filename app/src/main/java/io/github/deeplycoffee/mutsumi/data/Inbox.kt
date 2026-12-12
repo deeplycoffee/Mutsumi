@@ -50,6 +50,13 @@ interface Inbox {
     suspend fun byOrder(id: String): Candidate?
     @Query("SELECT * FROM candidate WHERE id=COALESCE((SELECT candidateId FROM event_link WHERE eventId=:id),:id)")
     suspend fun byEvent(id: String): Candidate?
+    @Query("""SELECT p.* FROM candidate p JOIN candidate c ON c.id=:id
+        WHERE p.id<>c.id AND c.state='待确认' AND p.state='待确认' AND c.refund=0 AND p.refund=0
+        AND p.minor=c.minor AND p.time BETWEEN c.time-120000 AND c.time+120000
+        AND ((c.merchant IS NULL AND p.merchant IS NOT NULL) OR (p.merchant IS NULL AND c.merchant IS NOT NULL))
+        AND (c.source<>p.source OR c.orderId IS NULL OR p.orderId IS NULL)
+        ORDER BY ABS(p.time-c.time),p.id LIMIT 10""")
+    fun related(id: String): Flow<List<Candidate>>
     @Query("SELECT COUNT(*) FROM candidate WHERE entryId=:id")
     suspend fun linked(id: String): Int
     @Query("SELECT EXISTS(SELECT 1 FROM decision WHERE entryId=:id AND action='撤回入账')")

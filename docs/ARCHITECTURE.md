@@ -62,3 +62,9 @@ app/src/androidTest/                 迁移、恢复、Compose 与平台测试
 - 当前 MainActivity.kt 包含 Application、入口与最小录入页。BookModel.kt 管理录入状态。data/LedgerWriter.kt 持有唯一写事务，BookDatabase.kt 放置表和 DAO，DatabaseKey.kt 负责密钥。ledger 暂用同一包。KSP 生成的 Room schema 纳入版本控制。
 - 调试源集隔离通知探针和密码样例。通知服务只接受本应用合成消息，仅记录连接状态与固定成功标志。主源集的监听器独立授权，渠道模板仍需实机校准。
 - 现在只承诺 Android 交付。未来 iOS 可复用交换格式、金额规则样例和验收数据。纯 JVM 模块迁移到 Kotlin Multiplatform 前先验证依赖，不预设原生通知机制可跨端共用。
+
+## M08.1 · 设备采集
+
+继续使用 app → ledger 两模块。PaymentService 处理微信及默认短信应用的通知。可选的 BankReceiver 接收系统新短信广播，解决短信通知隐藏正文的问题，授权后关闭短信通知解析避免双来源。ReceiptService 只订阅微信窗口和内容变化，通过支付成功、返回商家两个锚点识别短暂停留的页面，无截屏、模拟点击或网络传输。服务与接收器是 Android 系统回调要求的组件，原监听器无法收到这两类事件。
+
+Formats.kt 负责合成模板和本地分类建议，WechatSheet.kt 以平台 ZIP、SAX 读取受限的微信导出，无第三方依赖。WechatFile.kt 只处理文件选择及预览，BookModel 调用现有事务与候选队列。调试通用 APK 相对 M08 增加约 404 KiB（调试增量构建，非发布体积）。采用受限格式以避免引入完整 Office 引擎。

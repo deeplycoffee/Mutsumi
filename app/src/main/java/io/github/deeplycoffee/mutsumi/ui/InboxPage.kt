@@ -136,6 +136,9 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
     val scope = rememberCoroutineScope()
     var original by remember { mutableStateOf<Refundable?>(null) }
     val minor = runCatching { Money.parse(amount).minor }.getOrNull()
+    val related by remember(row) { model.related(row).catch { error = "其他提醒读取失败" } }.collectAsState(emptyList())
+    var paired by remember(minor) { mutableStateOf<Candidate?>(null) }
+    val shop = row.merchant ?: paired?.merchant
     val matches by key(minor) {
         if (minor == null) remember { mutableStateOf<List<EntryRow>?>(emptyList()) }
         else remember { model.matches(row, minor).catch { error = "比对失败，请返回重试" } }.collectAsState(null)
@@ -153,12 +156,12 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
         }
         busy = true
         scope.launch {
-            runCatching { model.resolve(row, money, account.orEmpty(), category, rule, original?.entry?.id, matches.orEmpty().map { it.id }) }
+            runCatching { model.resolve(row, money, account.orEmpty(), category, rule, original?.entry?.id, matches.orEmpty().map { it.id }, paired) }
                 .onSuccess { close(if (!it) "记录已变化，请重新核对" else if (ignore) "已忽略" else "已记入流水") }
                 .onFailure { error = "未保存，请检查账户和分类后重试"; busy = false }
         }
     }
-    AlertDialog(onDismissRequest = { if (!busy) close(null) }, title = { Text(row.merchant ?: row.source.title) },
+    AlertDialog(onDismissRequest = { if (!busy) close(null) }, title = { Text(shop ?: row.source.title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(row.source.title + " · " + stamp(row.time, row.zone))
@@ -179,11 +182,22 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 if (row.refund) OriginalPicker(model, row, original) { original = it }
                 else {
+                    if (minor != null && minor == row.minor && related.isNotEmpty()) {
+                        SectionLabel("附近同额提醒 · 可关联为一笔")
+                        related.forEach { other ->
+                            Option(other.merchant ?: other.source.title,
+                                other.source.title + " · " + stamp(other.time, other.zone), paired == other) {
+                                paired = if (it) other else null
+                                category = row.category ?: paired?.category
+                                rule = false
+                            }
+                        }
+                    }
                     HistoryPicker("账户", accounts.find { it.id == account }?.name ?: "请选择",
                         accounts.map { it.name to it.id }) { account = it }
                     HistoryPicker("分类", categories.find { it.id == category }?.name ?: "未分类",
                         listOf("未分类" to null) + categories.map { it.name to it.id }) { category = it }
-                    if (category != null && row.merchant != null) Option("记住商家分类", "仅用于之后的提醒", rule) { rule = it }
+                    if (category != null && shop != null) Option("记住商家分类", "仅用于之后的提醒", rule) { rule = it }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 TextButton({ submit(true) }, enabled = !busy) { Text("忽略此提醒") }

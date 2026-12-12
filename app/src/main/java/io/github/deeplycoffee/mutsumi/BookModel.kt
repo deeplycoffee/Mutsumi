@@ -56,11 +56,18 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         val db = withContext(Dispatchers.IO) { app.database }
         emitAll(db.inbox().query())
     }
+    suspend fun queueFile(payments: List<io.github.deeplycoffee.mutsumi.capture.Payment>) =
+        withContext(Dispatchers.IO) {
+            val db = app.database
+            db.withTransaction { payments.count { db.receive(it) != null } }
+        }
+
     val pending = observeInbox { count() }
     val rules = observeInbox { rules() }
     fun records(limit: Int, pendingOnly: Boolean, filter: Int = 0) = observeInbox {
         records(System.currentTimeMillis() - RETENTION, limit, pendingOnly, filter, reviewId)
     }
+    fun related(row: Candidate) = observeInbox { related(row.id) }
     fun matches(row: Candidate, minor: Long) = observeInbox { matches(row.id, minor) }
     fun originals(row: Candidate, search: String, limit: Int) = observeInbox {
         originals(row.localTime.toLocalDate().toString(), search, limit)
@@ -86,10 +93,13 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     suspend fun clearRecords() = withContext(Dispatchers.IO) { app.database.inbox().clear(Long.MAX_VALUE) }
     suspend fun removeRule(rule: MerchantRule) = withContext(Dispatchers.IO) { app.database.inbox().remove(rule) }
     suspend fun resolve(row: Candidate, money: Money?, account: String, category: String?, remember: Boolean,
-        originalId: String?, compared: List<String>): Boolean {
+        originalId: String?, compared: List<String>, paired: Candidate? = null): Boolean {
         val db = withContext(Dispatchers.IO) { app.database }
-        val changed = db.resolve(row, money, account, category, remember, originalId, compared)
-        if (changed) reminder.dismiss(row.id)
+        val changed = db.resolve(row, money, account, category, remember, originalId, compared, paired)
+        if (changed) {
+            reminder.dismiss(row.id)
+            if (money != null && paired != null) reminder.dismiss(paired.id)
+        }
         if (changed && money != null) invalidateHistory()
         return changed
     }

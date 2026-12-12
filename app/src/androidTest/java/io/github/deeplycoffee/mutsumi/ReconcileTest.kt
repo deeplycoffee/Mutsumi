@@ -68,6 +68,22 @@ class ReconcileTest {
         assertEquals(2800L, entries().netExpense("CNY"))
     }
 
+    @Test fun noticeAndReceiptBecomeOneOnExplicitPairing() = scenario {
+        val notice = requireNotNull(receive(event("已支付¥28.00")))
+        val page = requireNotNull(receive(ReceiptText.parse(
+            listOf("支付成功", "雨窗咖啡", "¥28.00", "返回商家"), start + 400)!!))
+        assertEquals("food", page.category)
+        assertEquals(page, inbox().related(notice.id).first().single())
+        assertFalse(resolve(notice, Money.parse("30"), "wechat", "food", false, paired = page))
+        assertTrue(resolve(notice, amount, "wechat", "food", false, paired = page))
+        assertEquals(0, inbox().count().first())
+        assertEquals(2800L, entries().netExpense("CNY"))
+        val id = inbox().find(page.id)!!.entryId!!
+        assertTrue(entries().find(id)!!.note.contains("雨窗咖啡"))
+        assertEquals(2, inbox().linked(id))
+        assertFalse(resolve(page, amount, "wechat", "food", false))
+    }
+
     @Test fun separateUndoMergeAndRefund() = scenario {
         val first = event(coffee)
         val bank = event(coffee, Source.Bank, 60000)

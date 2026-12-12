@@ -1,7 +1,7 @@
 package io.github.deeplycoffee.mutsumi.data
 
 import androidx.room.withTransaction
-import io.github.deeplycoffee.mutsumi.capture.Payment
+import io.github.deeplycoffee.mutsumi.capture.*
 import io.github.deeplycoffee.mutsumi.ledger.*
 import java.time.*
 
@@ -24,7 +24,8 @@ suspend fun BookDatabase.receive(payment: Payment, now: Long = System.currentTim
         if (old != updated) queue.update(updated)
         return@withTransaction null
     }
-    val category = payment.merchant?.let { queue.category(it) }?.takeIf { choices().find(it)?.archived == false }
+    val category = payment.merchant?.let { queue.category(it) ?: suggest(it) }
+        ?.takeIf { choices().find(it)?.archived == false }
     val row = Candidate(payment.id, payment.source, payment.time, payment.zone, now,
         payment.minor, payment.merchant, payment.version, category, refund = payment.refund, orderId = payment.orderId)
     check(queue.insert(row) != -1L)
@@ -49,7 +50,7 @@ suspend fun BookDatabase.merge(row: Candidate, target: String, minor: Long? = ro
 
 suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String,
     category: String?, rememberShop: Boolean, originalId: String? = null,
-    compared: List<String> = emptyList()) = withTransaction {
+    compared: List<String> = emptyList(), paired: Candidate? = null) = withTransaction {
     val queue = inbox()
     if (!queue.current(row)) return@withTransaction false
     if (amount == null) {
@@ -59,7 +60,15 @@ suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String
     require(amount.currency == "CNY")
     if (queue.matchIds(row.id, amount.minor) != compared) return@withTransaction false
     val id = "notice-${row.id}-${row.revision}"
-    val note = listOfNotNull(row.merchant, row.source.title).joinToString(" · ")
+    if (paired != null) {
+        if (!queue.current(paired) || row.id == paired.id || row.refund || paired.refund ||
+            row.minor != amount.minor || paired.minor != amount.minor ||
+            paired.time !in row.time - 120000..row.time + 120000 ||
+            (row.source == paired.source && row.orderId != null && paired.orderId != null) ||
+            (row.merchant == null) == (paired.merchant == null)) return@withTransaction false
+    }
+    val merchant = row.merchant ?: paired?.merchant
+    val note = listOfNotNull(merchant, row.source.title, paired?.source?.title).distinct().joinToString(" · ")
     val request = if (row.refund) {
         val original = requireNotNull(originalId?.let { entries().find(it) })
         require(original.bookDate <= row.localTime.toLocalDate().toString())
@@ -67,8 +76,9 @@ suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String
     } else Request(id, Kind.EXPENSE, amount, account, category = category, note = note)
     check(LedgerWriter(this) { row.localTime }.save(request))
     queue.decide(row.copy(minor = amount.minor), if (compared.isEmpty()) "已确认" else "分别保留", id)
-    if (!row.refund && rememberShop && row.merchant != null && category != null)
-        queue.put(MerchantRule(row.merchant, category))
+    if (paired != null) queue.decide(paired, "已合并", id)
+    if (!row.refund && rememberShop && merchant != null && category != null)
+        queue.put(MerchantRule(merchant, category))
     true
 }
 
