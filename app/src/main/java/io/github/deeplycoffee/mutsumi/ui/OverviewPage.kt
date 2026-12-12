@@ -1,0 +1,131 @@
+package io.github.deeplycoffee.mutsumi.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.sp
+import io.github.deeplycoffee.mutsumi.BookModel
+import io.github.deeplycoffee.mutsumi.ledger.MonthlyTotals
+import java.math.BigDecimal
+import java.time.YearMonth
+import java.util.Locale
+import kotlinx.coroutines.flow.catch
+
+internal enum class Detail(val title: String, val role: String?) {
+    All("当月流水", null), Expense("净支出", "EXPENSE"), Income("收入", "INCOME")
+}
+
+internal fun yuan(minor: Long, hidden: Boolean): String {
+    if (hidden) return "••••"
+    val value = BigDecimal.valueOf(minor, 2)
+    val sign = if (minor < 0) "−" else ""
+    return sign + "¥" + String.format(Locale.US, "%,.2f", value.abs())
+}
+
+@Composable
+internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
+    var selected by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
+    val month = YearMonth.parse(selected)
+    val filter = detail
+    val display = model.display
+    BackHandler(filter != null) { detail = null }
+    key(month, filter) {
+        var count by rememberSaveable { mutableIntStateOf(50) }
+        var retry by remember { mutableIntStateOf(0) }
+        var failed by remember { mutableStateOf(false) }
+        val query = remember(count, retry) {
+            model.report(month, filter?.role, if (filter == null) 3 else count + 1)
+                .catch { failed = true }
+        }
+        val report by query.collectAsState(initial = null)
+        val data = report.takeUnless { failed }
+        val list = if (filter == null) scroll else rememberLazyListState()
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = Section)) {
+            if (filter == null) {
+                item {
+                    MonthCover(month, data?.totals, display,
+                        change = { selected = it.toString() },
+                        privacy = { model.changeDisplay(display.copy(privateMode = !display.privateMode)) },
+                        open = { detail = it })
+                }
+            } else {
+                item {
+                    Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { detail = null }) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回总览")
+                        }
+                        Text("$month  ${filter.title}", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
+            when {
+                failed -> item {
+                    TextButton(onClick = { failed = false; retry++ }) { Text("月度数据读取失败，点此重试") }
+                }
+                data == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                else -> {
+                    if (filter == null) item {
+                        BudgetMeter(data.totals, display.privateMode) {
+                            model.edit(true, month, data.totals.limit)
+                        }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            TextButton(onClick = { detail = Detail.All }) { Text("查看本月  ›") }
+                        }
+                    }
+                    if (data.latest.isEmpty()) item {
+                        Text("所选月份暂无记录", Modifier.padding(Margin), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    items(data.latest.take(count), key = { it.id }) {
+                        TransactionRow(it, display.privateMode, true)
+                    }
+                    if (data.latest.size > count) item {
+                        TextButton(onClick = { count += 50 }, modifier = Modifier.fillMaxWidth()) { Text("加载更多") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, edit: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val remaining = totals.remaining
+    val amount = yuan(remaining ?: totals.surplus, hidden)
+    val over = !hidden && remaining != null && remaining < 0
+    val tint = if (over) colors.error else colors.primary
+    Column(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(when {
+                remaining == null -> "当月结余"
+                over -> "预算剩余 · 已超支"
+                else -> "预算剩余"
+            }, Modifier.weight(1f))
+            TextButton(onClick = edit) { Text(if (remaining == null) "设置预算" else "调整预算") }
+        }
+        Text(amount, color = tint, style = AmountStyle.copy(fontSize = if (amount.length > 11) 23.sp else 34.sp))
+        val limit = totals.limit
+        if (limit != null && !hidden) {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(12.dp).background(colors.primaryContainer, CircleShape)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(totals.fraction ?: 0f).background(tint, CircleShape))
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("已用 ${totals.usedPercent}%   /   预算 ${yuan(limit, false)}",
+                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        }
+    }
+}

@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import io.github.deeplycoffee.mutsumi.Display
 
 @Composable
@@ -20,7 +21,17 @@ internal fun Settings(display: Display, update: (Display) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.verticalScroll(rememberScrollState())) {
         BookHeader("设置")
-        Cover(display.artwork, compact = true)
+        if (display.artwork) {
+            Cover(true, compact = true) {
+                Column(Modifier.padding(Margin)) {
+                    Text("小睦账本", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.size(42.dp, 2.dp).background(Amber))
+                    Spacer(Modifier.height(Section))
+                    Text("本机加密存储", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        } else BookHeader("小睦账本") { Text("本机加密存储", style = MaterialTheme.typography.labelMedium) }
         Column(Modifier.padding(Margin)) {
             Text("外观", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))

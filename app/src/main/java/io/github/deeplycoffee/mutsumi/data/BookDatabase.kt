@@ -6,7 +6,7 @@ import io.github.deeplycoffee.mutsumi.ledger.*
 import kotlinx.coroutines.flow.Flow
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
-@Entity(tableName = "entry", indices = [Index("originalId"), Index("bookDate", "createdAt", "id")])
+@Entity(tableName = "entry", indices = [Index("originalId"), Index("book", "currency", "bookDate", "createdAt", "id")])
 data class EntryRow(
     @PrimaryKey val id: String,
     val kind: Kind,
@@ -17,7 +17,8 @@ data class EntryRow(
     val originalId: String?,
     val createdAt: Long,
     val zoneId: String,
-    val bookDate: String
+    val bookDate: String,
+    @ColumnInfo(defaultValue = "'personal'") val book: String = "personal"
 ) {
     fun request() = Request(id, kind, Money(minor, currency), account, destination, originalId)
 }
@@ -45,7 +46,7 @@ interface Entries {
     @Query("SELECT COALESCE(SUM(minor),0) FROM entry WHERE originalId = :id AND kind = 'REFUND'")
     suspend fun refunded(id: String): Long
 
-    @Query("SELECT * FROM entry ORDER BY createdAt DESC, id DESC LIMIT 20")
+    @Query("SELECT * FROM entry WHERE book='personal' ORDER BY createdAt DESC, id DESC LIMIT 20")
     fun recent(): Flow<List<EntryRow>>
 
     @Query("SELECT COALESCE(SUM(p.minor),0) FROM posting p JOIN entry e ON e.id=p.entryId " +
@@ -60,9 +61,10 @@ interface Entries {
     @Insert suspend fun insert(lines: List<PostingRow>)
 }
 
-@Database(entities = [EntryRow::class, PostingRow::class], version = 1, exportSchema = true)
+@Database(entities = [EntryRow::class, PostingRow::class, Budget::class], version = 2, exportSchema = true)
 abstract class BookDatabase : RoomDatabase() {
     abstract fun entries(): Entries
+    abstract fun months(): Months
 
     companion object {
         fun open(context: Context, name: String = "book.db"): BookDatabase {
@@ -70,6 +72,7 @@ abstract class BookDatabase : RoomDatabase() {
             val secret = DatabaseKey(context, name).load()
             return Room.databaseBuilder(context.applicationContext, BookDatabase::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(secret))
+                .addMigrations(upgradeToMonthly(context, name))
                 .build()
         }
     }

@@ -69,6 +69,29 @@ class NavigationTest {
         }
     }
 
+    @Test fun monthSelectionSurvivesDetailAndRecreation() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            val previous = java.time.YearMonth.now().minusMonths(1)
+            val label = "${previous.year} 年 ${previous.monthValue} 月"
+            click("上个月")
+            find(label)
+            find("最近流水")
+            click("净支出")
+            find("$previous  净支出")
+            click("返回总览")
+            find(label)
+            screen.recreate()
+            find(label)
+            click("隐藏金额")
+            try {
+                find("••••")
+                assertNull(automation.rootInActiveWindow.match("¥0.00"))
+            } finally {
+                click("显示金额")
+            }
+        }
+    }
+
     @Test fun entrySurvivesRecreationAndBackReturnsToHistory() {
         ActivityScenario.launch(MainActivity::class.java).use { screen ->
             click("流水")

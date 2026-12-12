@@ -6,6 +6,8 @@
 
 采用 Kotlin、Jetpack Compose、Material 3 基础组件与自定义主题。起步仅两个 Gradle 模块，单向依赖为 `:app → :ledger`。把最易出错的金额与记账规则放在纯 Kotlin/JVM 中，直接在电脑上跑测试。其余功能先按包组织，只有独立构建、按需下载或复用产生明确收益时再拆模块。
 
+M04 的 ui/OverviewPage 按所选年月和明细类型订阅 BookModel.report。data/Months 用 Room 失效通知触发查询，在同一只读事务中取分录汇总、预算和稳定排序的交易行。总览取三笔，点数字按分录角色筛选，明细按 50 笔递增加载。历史页最近 20 笔仍独立。ledger/MonthlyTotals 负责结余、预算余额和用量，金额以分计算，浮点只供进度条绘制。预算和交易共用输入面板，预算设置不生成交易。Room v2 迁移见[数据契约](DATABASE.md)，androidTest 单独读取历史 schema，无运行时依赖变动。
+
 M03 实际入口为根包 MainActivity、BookModel 和 ui/BookRoot。四个页面共用一个模型，保留各自可保存状态，列表状态提升到根层，按交易 ID 稳定定位。feature/entry 处理临时操作，提交仍经 LedgerWriter。草稿只留在模型内，进程被回收后丢弃，不自动重提。ui/Theme 管理调色、字号与窗口分档。未增加依赖、模块或数据库版本。
 
 下列为计划路径，随首个使用者建立文件。根包暂定 `io.github.deeplycoffee.mutsumi`，首次分发前锁定 applicationId 与签名策略。

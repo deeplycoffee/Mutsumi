@@ -5,18 +5,24 @@ import io.github.deeplycoffee.mutsumi.ledger.Ledger
 import io.github.deeplycoffee.mutsumi.ledger.Request
 import java.time.ZonedDateTime
 
-class LedgerWriter(private val db: BookDatabase) {
+class LedgerWriter(
+    private val db: BookDatabase,
+    private val clock: () -> ZonedDateTime = { ZonedDateTime.now() }
+) {
     suspend fun save(request: Request): Boolean = db.withTransaction {
         val entries = db.entries()
-        val original = request.originalId?.let { entries.find(it)?.request() }
+        val existing = entries.find(request.id)
+        val original = request.originalId?.let { entries.find(it) }
+        require(existing == null || existing.book == "personal")
+        require(original == null || original.book == "personal")
         val lines = Ledger.plan(
             request,
-            existing = entries.find(request.id)?.request(),
-            original = original,
+            existing = existing?.request(),
+            original = original?.request(),
             refunded = original?.let { entries.refunded(it.id) } ?: 0
         )
         if (lines.isEmpty()) return@withTransaction false
-        val now = ZonedDateTime.now()
+        val now = clock()
         entries.insert(EntryRow(
             request.id, request.kind, request.amount.minor, request.amount.currency,
             request.account, request.destination, request.originalId,

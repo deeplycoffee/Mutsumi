@@ -33,10 +33,8 @@ internal fun BookRoot(model: BookModel) {
                     Box(Modifier.weight(1f)) {
                         pages.SaveableStateProvider(page.name) {
                             when (page) {
-                                Page.Home, Page.History -> EntriesPage(
-                                    page, model.rows, model.unavailable, display,
-                                    if (page == Page.Home) home else history
-                                ) { page = Page.History }
+                                Page.Home -> OverviewPage(model, home)
+                                Page.History -> History(model.rows, model.unavailable, display, history)
                                 Page.Reports -> Reports()
                                 Page.Settings -> Settings(display, model::changeDisplay)
                             }

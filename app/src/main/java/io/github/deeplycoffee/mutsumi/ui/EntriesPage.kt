@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -26,31 +25,17 @@ import io.github.deeplycoffee.mutsumi.ledger.Kind
 import io.github.deeplycoffee.mutsumi.ledger.Money
 import java.time.*
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlinx.coroutines.delay
 
 @Composable
-internal fun EntriesPage(
-    page: Page, rows: List<EntryRow>?, unavailable: Boolean, display: Display,
-    scroll: LazyListState, history: () -> Unit
+internal fun History(
+    rows: List<EntryRow>?, unavailable: Boolean, display: Display,
+    scroll: LazyListState
 ) {
-    val home = page == Page.Home
     val colors = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = Section)) {
         item {
-            if (home) {
-                Cover(display.artwork)
-                Row(
-                    Modifier.padding(horizontal = Margin).fillMaxWidth().heightIn(min = 68.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = history) { Text("查看流水  ›") }
-                }
-            } else {
-                BookHeader("流水") {
-                    Text("最近 20 笔", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                }
+            BookHeader("流水") {
+                Text("最近 20 笔", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
         }
         when {
@@ -58,15 +43,14 @@ internal fun EntriesPage(
             rows == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             rows.isEmpty() -> item { Text("还没有流水，点下方 ＋ 记一笔。", Modifier.padding(Margin)) }
             else -> {
-                val visible = if (home) rows.take(3) else rows
-                visible.groupBy { it.bookDate }.forEach { (date, entries) ->
-                    if (!home) item(key = "date:$date") {
+                rows.groupBy { it.bookDate }.forEach { (date, entries) ->
+                    item(key = "date:$date") {
                         Text(date, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             .fillMaxWidth().background(colors.primaryContainer, RoundedCornerShape(8.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
                     }
-                    items(entries, key = { it.id }) { TransactionRow(it, display.privateMode, home) }
+                    items(entries, key = { it.id }) { TransactionRow(it, display.privateMode, false) }
                 }
             }
         }
@@ -74,55 +58,27 @@ internal fun EntriesPage(
 }
 
 @Composable
-internal fun Cover(artwork: Boolean, compact: Boolean = false) {
-    if (!artwork) {
-        BookHeader("小睦账本") {
-            if (compact) Text("本机加密存储", style = MaterialTheme.typography.labelMedium)
-        }
-        return
-    }
+internal fun Cover(artwork: Boolean, compact: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val height = with(LocalDensity.current) {
         val cap = maxOf(150.dp, window.width.toDp() * 0.76f)
         (window.height.toDp() * 0.36f).coerceIn(150.dp, cap)
     }
-    Box(
-        Modifier.fillMaxWidth().heightIn(min = when {
-            compact -> if (roomy()) 184.dp else 148.dp
-            else -> height
-        }).background(CoverInk),
+    val minHeight = when {
+        !artwork -> 0.dp
+        compact -> if (roomy()) 184.dp else 148.dp
+        else -> height
+    }
+    Box(Modifier.fillMaxWidth().heightIn(min = minHeight).background(CoverInk),
         contentAlignment = Alignment.CenterStart
     ) {
-        Image(
-            painterResource(R.drawable.rain), null, Modifier.matchParentSize(),
-            contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd
-        )
-        Column(Modifier.padding(Margin)) {
-            Text("小睦账本", style = MaterialTheme.typography.headlineMedium, color = Color.White,
-                letterSpacing = 1.sp)
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.size(42.dp, 2.dp).background(Amber))
-            Spacer(Modifier.height(Section))
-            if (compact) {
-                Text("本机加密存储", color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            } else {
-                val today by produceState(LocalDate.now()) {
-                    while (true) {
-                        val now = ZonedDateTime.now()
-                        value = now.toLocalDate()
-                        val midnight = value.plusDays(1).atStartOfDay(now.zone)
-                        delay(Duration.between(now, midnight).toMillis().coerceAtLeast(1))
-                    }
-                }
-                Text(today.format(DateTimeFormatter.ofPattern("M 月 d 日", Locale.CHINA)),
-                    color = Color.White, style = MaterialTheme.typography.titleLarge)
-                Text(today.format(DateTimeFormatter.ofPattern("EEEE", Locale.CHINA)),
-                    color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            }
+        if (artwork) {
+            Image(painterResource(R.drawable.rain), null, Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd)
         }
+        content()
     }
 }
-
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable

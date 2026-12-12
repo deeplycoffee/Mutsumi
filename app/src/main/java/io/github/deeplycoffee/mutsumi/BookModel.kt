@@ -14,6 +14,11 @@ import io.github.deeplycoffee.mutsumi.ledger.Kind
 import io.github.deeplycoffee.mutsumi.ledger.Money
 import io.github.deeplycoffee.mutsumi.ledger.Request
 import java.util.UUID
+import java.time.YearMonth
+import io.github.deeplycoffee.mutsumi.data.Budget
+import io.github.deeplycoffee.mutsumi.data.overview
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,8 +57,20 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     // The save button and the underlying + share the same touch position.
     private var reopenAfter = 0L
 
-    fun edit(open: Boolean) {
+    fun report(month: YearMonth, role: String?, count: Int) = flow {
+        val db = withContext(Dispatchers.IO) { app.database }
+        emitAll(db.overview(month, role = role, count = count))
+    }
+
+    var budgetMonth by mutableStateOf<YearMonth?>(null)
+        private set
+    var existingBudget by mutableStateOf<Long?>(null)
+        private set
+
+    fun edit(open: Boolean, month: YearMonth? = null, limit: Long? = null) {
         if (saving || editing == open || (open && SystemClock.uptimeMillis() < reopenAfter)) return
+        budgetMonth = month
+        existingBudget = limit
         editing = open
         amount = ""
         error = null
@@ -93,20 +110,28 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun save() {
+    fun save(remove: Boolean = false) {
         if (!editing || saving || rows == null || unavailable) return
-        val money = try {
+        val month = budgetMonth
+        if (remove && (month == null || existingBudget == null)) return
+        val money = if (remove) null else try {
             Money.parse(amount)
         } catch (_: IllegalArgumentException) {
             error = "请输入正数，最多两位小数"
             return
         }
-        val request = Request(UUID.randomUUID().toString(), Kind.EXPENSE, money)
         saving = true
         error = null
         viewModelScope.launch {
             try {
-                LedgerWriter(app.database).save(request)
+                val db = withContext(Dispatchers.IO) { app.database }
+                when {
+                    month == null -> LedgerWriter(db).save(
+                        Request(UUID.randomUUID().toString(), Kind.EXPENSE, checkNotNull(money))
+                    )
+                    money == null -> db.months().remove("personal", "CNY", month.toString())
+                    else -> db.months().put(Budget("personal", "CNY", month.toString(), money.minor))
+                }
                 reopenAfter = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout()
                 editing = false
                 amount = ""

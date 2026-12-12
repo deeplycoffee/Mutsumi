@@ -1,0 +1,82 @@
+package io.github.deeplycoffee.mutsumi.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.sp
+import io.github.deeplycoffee.mutsumi.Display
+import io.github.deeplycoffee.mutsumi.R
+import io.github.deeplycoffee.mutsumi.ledger.MonthlyTotals
+import java.time.YearMonth
+
+@Composable
+internal fun MonthCover(
+    month: YearMonth, totals: MonthlyTotals?, display: Display,
+    change: (YearMonth) -> Unit, privacy: () -> Unit, open: (Detail) -> Unit
+) {
+    val hidden = display.privateMode
+    val expense = totals?.let { yuan(it.expense, hidden) } ?: "—"
+    val income = totals?.let { yuan(it.income, hidden) } ?: "—"
+    fun shift(delta: Long) {
+        val target = month.plusMonths(delta)
+        if (target.year in 1..9998) change(target)
+    }
+    val shade = LocalDensity.current.fontScale > 1.25f || expense.length > 9 || income.length > 10
+    Cover(display.artwork) {
+        if (shade && display.artwork) {
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                listOf(CoverInk.copy(alpha = .65f), CoverInk.copy(alpha = .4f)))))
+        }
+        Column(Modifier.fillMaxWidth().pointerInput(month) {
+            var travel = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { travel = 0f },
+                onDragEnd = {
+                    if (travel > 52.dp.toPx()) shift(-1)
+                    if (travel < -52.dp.toPx()) shift(1)
+                }
+            ) { _, dx -> travel += dx }
+        }.padding(horizontal = Margin, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("小睦账本", Modifier.weight(1f), color = Color.White, letterSpacing = 1.sp,
+                    style = MaterialTheme.typography.headlineMedium)
+                IconButton(onClick = privacy, modifier = Modifier.background(CoverInk.copy(alpha = .76f), CircleShape)) {
+                    Icon(painterResource(if (hidden) R.drawable.ic_hidden else R.drawable.ic_eye),
+                        if (hidden) "显示金额" else "隐藏金额", tint = Color.White)
+                }
+            }
+            Box(Modifier.size(42.dp, 2.dp).background(Amber))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { shift(-1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) {
+                    Text("‹", color = Color.White, fontSize = 24.sp)
+                }
+                Text("${month.year} 年 ${month.monthValue} 月", color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium)
+                IconButton(onClick = { shift(1) }, modifier = Modifier.semantics { contentDescription = "下个月" }) {
+                    Text("›", color = Color.White, fontSize = 24.sp)
+                }
+            }
+            Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }) {
+                Text("净支出", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                Text(expense, color = Color.White, style = AmountStyle.copy(
+                    fontSize = if (expense.length > 10) 22.sp else if (roomy()) 38.sp else 32.sp))
+            }
+            Box(Modifier.clickable(enabled = totals != null) { open(Detail.Income) }
+                .heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                Text("收入   $income", color = Color.White, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
