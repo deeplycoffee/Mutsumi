@@ -7,14 +7,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import android.app.DatePickerDialog
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.*
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Edit
@@ -32,17 +28,9 @@ internal val modes = linkedMapOf(
 
 @Composable
 internal fun Modes(model: BookModel) {
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.padding(horizontal = Margin).background(colors.primaryContainer, CircleShape)) {
-        modes.forEach { (kind, name) ->
-            val active = model.draft.kind == kind
-            Surface(selected = active, onClick = { model.updateDraft(model.draft.select(kind, model.choices)) },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = CircleShape,
-                color = if (active) colors.primary else colors.primaryContainer,
-                contentColor = if (active) colors.onPrimary else colors.onPrimaryContainer) {
-                Box(contentAlignment = Alignment.Center) { Text(name, fontSize = 16.sp) }
-            }
-        }
+    val kinds = modes.keys.toList()
+    BookTabs(modes.values.toList(), kinds.indexOf(model.draft.kind), Modifier.padding(horizontal = Margin)) {
+        model.updateDraft(model.draft.select(kinds[it], model.choices))
     }
 }
 
@@ -54,11 +42,16 @@ private enum class Field(val title: String) {
 internal fun QuickFields(model: BookModel) {
     val d = model.draft
     val choices = model.choices
-    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val hidden = model.display.privateMode
     val group = if (d.kind == Kind.INCOME) Group.INCOME else Group.EXPENSE
-    val categories = choices.filter { it.type == group && !it.archived }
+    val scope = model.selection
+    val usage by produceState(emptyMap<String,Int>(),scope,hidden) {
+        value = if (hidden) emptyMap() else runCatching { model.recentCategories(scope) }.getOrDefault(emptyMap())
+    }
+    val categories = remember(choices,group,usage) {
+        choices.filter { it.type == group && !it.archived }.sortedByDescending { usage[it.id] ?: 0 }
+    }
     fun name(id: String?) = choices.find { it.id == id }?.name
     var field by remember { mutableStateOf<Field?>(null) }
     Column(Modifier.padding(horizontal = Margin)) {
@@ -80,7 +73,7 @@ internal fun QuickFields(model: BookModel) {
                         }
                     }
                 }
-                TextButton(onClick = { field = Field.CATEGORY }, modifier = Modifier.weight(1f)) { Text("更多") }
+                TextButton(onClick = { field = Field.CATEGORY }, modifier = Modifier.weight(1f)) { Text("全部") }
             }
         }
         HorizontalDivider()
@@ -116,13 +109,8 @@ internal fun QuickFields(model: BookModel) {
         }
         HorizontalDivider()
         Row {
-            TextButton(onClick = {
-                val date = d.date
-                DatePickerDialog(context, { _, y, m, day ->
-                    model.updateDraft(d.copy(date = LocalDate.of(y, m + 1, day)))
-                }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
-                    datePicker.maxDate = System.currentTimeMillis()
-                }.show()
+            TextButton(onClick = datePicker(d.date, pastOnly = true) {
+                model.updateDraft(d.copy(date = it))
             }, modifier = Modifier.weight(if (d.kind.movesFunds) 1.5f else 1.35f), contentPadding = PaddingValues(2.dp)) {
                 Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -181,7 +169,20 @@ internal fun QuickFields(model: BookModel) {
                 options.isEmpty() -> Text(if (target == Field.CATEGORY) "还没有可用分类" else "请先到设置的账户与分类中新增或恢复。")
                 else -> LazyColumn {
                     items(options, key = { it.id }) { item ->
-                        TextButton(onClick = { choose(item) }, modifier = Modifier.fillMaxWidth()) { Text(item.name) }
+                        val selected = item.id == when (target) {
+                            Field.SOURCE -> d.account
+                            Field.TARGET -> d.target
+                            else -> d.category
+                        }
+                        Surface(selected = selected,onClick = { choose(item) },shape = MaterialTheme.shapes.medium,
+                            color = if (selected) colors.primaryContainer else colors.surface) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(categoryIcon(item.id)),null,tint = colors.primary)
+                                Text(item.name,Modifier.weight(1f).padding(horizontal = 12.dp))
+                                if (selected) Text("✓",color = colors.primary)
+                            }
+                        }
                     }
                 }
             }

@@ -132,3 +132,5 @@ app 内 Theme 提供配色，Companion 渲染外观子页和流水问候。BookM
 app/data/Months 在同一 Room 快照内读取 12 个月，BookModel 提供当前范围的数据流。ui/CoverArt 负责随时间选图和两张解码缓存，AlbumPage 负责翻页、预览和系统创建文件入口，AlbumPrint 将可公开字段排成单张图片。翻页仅预取相邻页，后台线程排版，不预先保存整套位图。没有新依赖或网络权限。
 
 M15 报表分类计算移到后台。PerformanceTest 位于 app 的 androidTest 源集，仅显式启用，常规运行不造大库。未新增模块或依赖。
+
+M15 第四轮沿用两个模块。BookRoot 中的 BookTabs 统一选中状态和触控尺寸。Reports 中的 datePicker 复用系统日历和资源 values/calendar.xml，离开页面时销毁对话框。Companion 中 Pose 按角色映射 drawable-nodpi，AlbumPrint 复用静态图。BookModel 在后台生成 HistoryPageData，HistoryDao 续载以末行定位。tools/Measure-Scroll.ps1 仅供开发机采集 Android 帧计数，不打包进应用。

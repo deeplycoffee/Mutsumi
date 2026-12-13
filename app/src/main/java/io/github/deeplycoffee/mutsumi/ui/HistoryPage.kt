@@ -1,5 +1,6 @@
 package io.github.deeplycoffee.mutsumi.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,9 +30,6 @@ import io.github.deeplycoffee.mutsumi.ledger.Span
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import io.github.deeplycoffee.mutsumi.R
 import java.time.*
@@ -73,7 +71,7 @@ internal fun History(
     val span = calendar.span(month)
     val anchor = selectedDate?.let(LocalDate::parse) ?: today.takeIf { it in span } ?: span.start
     LaunchedEffect(display.privateMode) {
-        if (display.privateMode) { query = ""; searching = false; selecting = false; selectedIds = emptyList() }
+        if (display.privateMode) { selection = null; refund = null; restoreId = null; query = ""; searching = false; selecting = false; selectedIds = emptyList() }
     }
     val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
     val filter = HistoryFilter(
@@ -83,14 +81,27 @@ internal fun History(
         rangeEnd = if (mode == "周历") weekStart.plusDays(7).toString() else null,
         kind = kind, account = account, category = category, text = query.trim(), showVoided = showVoided
     )
+    BackHandler(selecting || searching) {
+        if (selecting) {
+            selecting = false
+            selectedIds = emptyList()
+        } else {
+            searching = false
+            query = ""
+        }
+    }
     LaunchedEffect(filter, model.historyRevision) {
         if (model.historyLoadedFilter != filter) {
             if (model.historyLoadedFilter != null) scroll.scrollToItem(0)
+            if (filter.text.isNotEmpty()) kotlinx.coroutines.delay(160)
             model.loadHistory(filter)
         }
     }
-    val entries = model.historyRows.orEmpty()
-    val grouped = remember(entries) { entries.groupBy { it.bookDate } }
+    val loaded = model.historyLoadedFilter == filter
+    val page = model.historyRows.takeIf { loaded }
+    val entries = page?.rows.orEmpty()
+    val grouped = page?.grouped.orEmpty()
+    val selectedSet = remember(selectedIds) { selectedIds.toHashSet() }
     val daily = remember(model.historyDays) { model.historyDays.associateBy { it.date } }
     val calendarDaily = remember(model.historyCalendarDays) { model.historyCalendarDays.associateBy { it.date } }
     val nearEnd by remember(scroll) {
@@ -100,7 +111,7 @@ internal fun History(
             last >= 0 && last >= layout.totalItemsCount - 8
         }
     }
-    LaunchedEffect(nearEnd, selecting, filter) {
+    LaunchedEffect(nearEnd, selecting, filter, entries.size) {
         if (nearEnd && !selecting && model.historyLoadedFilter == filter && model.historyError == null) {
             model.loadHistory(filter, append = true)
         }
@@ -156,19 +167,8 @@ internal fun History(
                             }.wrapContentHeight(),color = if (away) colors.primary else colors.onSurface,
                             style = MaterialTheme.typography.titleMedium)
                         IconButton({ move(1) }, Modifier.semantics { contentDescription = "下一个$period" }) { Text("›") }
-                        Row(Modifier.weight(1f).selectableGroup().padding(end = 12.dp).background(colors.surfaceContainer,CircleShape)
-                            .padding(horizontal = 3.dp)) {
-                            listOf("月历", "周历", "列表").forEach { tab ->
-                                Box(Modifier.heightIn(min = 48.dp).weight(1f)
-                                    .selectable(mode == tab,role = Role.Tab) { mode = tab }, contentAlignment = Alignment.Center) {
-                                    Text(tab, Modifier.fillMaxWidth().background(
-                                        if (mode == tab) colors.primary else Color.Transparent, CircleShape)
-                                        .padding(vertical = 6.dp), textAlign = TextAlign.Center,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (mode == tab) colors.onPrimary else colors.onSurfaceVariant)
-                                }
-                            }
-                        }
+                        val tabs = listOf("月历", "周历", "列表")
+                        BookTabs(tabs, tabs.indexOf(mode), Modifier.weight(1f).padding(end = 12.dp)) { mode = tabs[it] }
                     }
                 }
                 if (calendar.payday != 1 && mode != "周历") item {
@@ -179,12 +179,12 @@ internal fun History(
                         singleLine = true, label = { Text("搜索备注") })
                 }
                 if (mode == "月历") item {
-                    MonthCalendar(span, calendarDaily, selectedDate, today) { date ->
+                    MonthCalendar(span, if (loaded) calendarDaily else emptyMap(), selectedDate, today) { date ->
                         selectedDate = if (selectedDate == date.toString()) null else date.toString()
                     }
                 }
                 if (mode == "周历") item {
-                    WeekCalendar(weekStart, daily, anchor.toString()) { date ->
+                    WeekCalendar(weekStart, if (loaded) daily else emptyMap(), anchor.toString()) { date ->
                         selectedDate = date.toString()
                         monthText = calendar.monthOf(date).toString()
                         mode = "列表"
@@ -197,11 +197,11 @@ internal fun History(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text("${periodLabel}支出", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                                Text(funds(expense, display.privateMode), style = MaterialTheme.typography.titleLarge)
+                                Text(if (loaded) funds(expense, display.privateMode) else "—", style = MaterialTheme.typography.titleLarge)
                             }
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                                 Text("${periodLabel}收入", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                                Text(funds(income, display.privateMode), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End,
+                                Text(if (loaded) funds(income, display.privateMode) else "—", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End,
                                     color = colors.primary)
                             }
                         }
@@ -264,8 +264,8 @@ internal fun History(
                         }
                     }
                 }
-                if (model.historyLoading && entries.isEmpty()) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                if (entries.isEmpty() && !model.historyLoading && model.historyError == null) item {
+                if (!loaded && model.historyError == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (loaded && entries.isEmpty() && !model.historyLoading && model.historyError == null) item {
                     Text(if (filter.active) "没有符合条件的流水。" else "还没有流水，点下方 ＋ 记一笔。",
                         Modifier.padding(horizontal = Margin, vertical = 20.dp), color = colors.onSurfaceVariant)
                 }
@@ -285,15 +285,15 @@ internal fun History(
                     }
                     items(datedEntries, key = { it.id }, contentType = { "transaction" }) { entry ->
                         TransactionRow(entry, display.privateMode, false, choices,
-                            selectionMode = selecting, selected = entry.id in selectedIds,
-                            onClick = if (selecting) ({
-                                selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
-                            }) else if (entry.voided && !selecting) ({ restoreId = entry.id })
-                            else if (!display.privateMode && !selecting && entry.kind == Kind.EXPENSE) ({ refund = entry }) else null)
+                            selectionMode = selecting, selected = entry.id in selectedSet,
+                            onClick = if (display.privateMode) null else if (selecting) ({
+                                selectedIds = if (entry.id in selectedSet) selectedIds - entry.id else selectedIds + entry.id
+                            }) else if (entry.voided) ({ restoreId = entry.id })
+                            else ({ selection = listOf(entry) }))
                     }
                 }
 
-                if (model.historyHasMore) item(key = "more") {
+                if (loaded && model.historyHasMore) item(key = "more") {
                     TextButton(onClick = { model.loadHistory(filter, append = true) },
                         Modifier.fillMaxWidth().padding(vertical = 10.dp), enabled = !model.historyLoading) {
                         Text(if (model.historyLoading) "正在加载…" else "加载更多流水")
@@ -367,7 +367,9 @@ internal fun History(
         })
     }
     if (!display.privateMode) selection?.let { rows ->
-        BatchActions(model, rows, { selection = null }) { action, after ->
+        BatchActions(model, rows, { selection = null }, refund = {
+            selection = null; selecting = false; selectedIds = emptyList(); refund = it
+        }) { action, after ->
             lastEdit = after?.let { rows to it }
             lastVoided = if (action == "删除") rows.map { it.id } else emptyList()
             actionMessage = "已$action ${rows.size} 笔"
@@ -504,7 +506,7 @@ internal fun HistoryPicker(label: String, value: String, options: List<Pair<Stri
     }
 }
 
-private fun kindLabel(name: String) = when (name) {
+internal fun kindLabel(name: String) = when (name) {
     "EXPENSE" -> "支出"
     "INCOME" -> "收入"
     "TRANSFER" -> "转账"

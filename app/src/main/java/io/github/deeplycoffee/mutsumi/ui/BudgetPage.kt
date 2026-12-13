@@ -128,7 +128,7 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("分类与周期", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text("添加限制", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Box {
                         TextButton({ menu = true }) { Text("日期与复制  ▾") }
                         DropdownMenu(menu, { menu = false }) {
@@ -143,7 +143,7 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                         }
                     }
                 }
-                Text("多项限额可同时使用，支出只算一次。",
+                Text("分类与周期可叠加，支出只算一次。",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val active = remember(plans,day,calendar) { plans.forDay(day,calendar) }
                 val categories = limits.filter { it.cycle == Cycle.MONTH && it.category.isNotEmpty() }

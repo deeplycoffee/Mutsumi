@@ -70,6 +70,7 @@ internal fun MonthCover(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val date = if (month.year == current.year) "${month.monthValue}月" else "${month.year}年${month.monthValue}月"
                 Text(if (display.folded) date else "$date · 净支出", color = Color.White,
+                    modifier = Modifier.semantics { contentDescription = "${month.year} 年 ${month.monthValue} 月" },
                     style = MaterialTheme.typography.bodyMedium)
                 IconButton(onClick = { shift(-1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) {
                     Text("‹", color = Color.White, fontSize = 23.sp)
@@ -84,7 +85,8 @@ internal fun MonthCover(
                 return@Cover
             }
             if (range != null) Text(range, Modifier.padding(bottom = 6.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
-            Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }.heightIn(min = 48.dp)) {
+            Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }
+                .semantics { contentDescription = "净支出" }.heightIn(min = 48.dp)) {
                 Text(expense, color = Color.White, style = AmountStyle.copy(
                     fontSize = if (expense.length > 10) 22.sp else if (roomy()) 38.sp else 32.sp))
             }

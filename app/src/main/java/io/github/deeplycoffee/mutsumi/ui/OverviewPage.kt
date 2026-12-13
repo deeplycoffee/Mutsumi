@@ -15,6 +15,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.sp
 import io.github.deeplycoffee.mutsumi.BookModel
+import io.github.deeplycoffee.mutsumi.data.EntryRow
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import io.github.deeplycoffee.mutsumi.ledger.MonthlyTotals
 import java.math.BigDecimal
 import java.time.YearMonth
@@ -67,6 +70,21 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
     val month = YearMonth.parse(selected)
     val filter = detail
     val display = model.display
+    val context = LocalContext.current
+    var entry by remember(month, filter, display.privateMode) { mutableStateOf<EntryRow?>(null) }
+    var refund by remember(month, filter, display.privateMode) { mutableStateOf<EntryRow?>(null) }
+    entry?.let { row ->
+        BatchActions(model, listOf(row), { entry = null }, refund = { entry = null; refund = it }) { action, _ ->
+            entry = null
+            Toast.makeText(context, "已$action 1 笔", Toast.LENGTH_SHORT).show()
+        }
+    }
+    refund?.let { row ->
+        RefundDialog(model, row) { message ->
+            refund = null
+            if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
     BackHandler(filter != null) { detail = null }
     key(month, filter, calendar) {
         var count by rememberSaveable { mutableIntStateOf(50) }
@@ -121,8 +139,9 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                     if (data.latest.isEmpty()) item {
                         Text("所选月份暂无记录", Modifier.padding(Margin), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(data.latest.take(count), key = { it.id }) {
-                        TransactionRow(it, display.privateMode, true, model.choices, filter == Detail.Expense)
+                    items(data.latest.take(count), key = { it.id }) { row ->
+                        TransactionRow(row, display.privateMode, true, model.choices, filter == Detail.Expense,
+                            onClick = if (display.privateMode) null else ({ entry = row }))
                     }
                     if (data.latest.size > count) item {
                         TextButton(onClick = { count += 50 }, modifier = Modifier.fillMaxWidth()) { Text("加载更多") }

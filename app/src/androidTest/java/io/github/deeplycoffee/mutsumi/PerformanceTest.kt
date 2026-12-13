@@ -1,6 +1,11 @@
 package io.github.deeplycoffee.mutsumi
 
 import android.util.Log
+import android.view.ViewTreeObserver
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.deeplycoffee.mutsumi.data.*
@@ -58,11 +63,59 @@ class PerformanceTest {
             check(report.breakdown(span).expense == 416700L)
         }
         probe("payment") { i ->
-            val event = PaymentParser.parse(Source.WeChat,"key$i",i*180000L,Source.WeChat.title,
+            val event = PaymentParser.parse(Source.WeChat,"key$i",1L + i*180000L,Source.WeChat.title,
                 "支付成功28元，商户：测试，交易号：${10000+i}")
             db.receive(checkNotNull(event))
         }
         check(db.inbox().count().first() == 100)
+    }
+
+    // Writes real test transactions. Only run after preparePreview on the same disposable emulator.
+    @Test fun quickFrames() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("quickFrames") == "seeded-emulator")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(android.os.Build.MODEL.contains("sdk", ignoreCase = true))
+        val db = (context.applicationContext as BookApplication).database
+        runBlocking { check(db.entries().find("p99999")?.minor == 100L) }
+        ActivityScenario.launch(MainActivity::class.java).use { scene ->
+            lateinit var model: BookModel
+            scene.onActivity { model = ViewModelProvider(it)[BookModel::class.java] }
+            fun drawAfter(change: () -> Unit, ready: () -> Boolean): Long {
+                val latch = CountDownLatch(1)
+                var start = 0L
+                var elapsed = -1L
+                scene.onActivity { activity ->
+                    val view = activity.window.decorView
+                    val listener = object : ViewTreeObserver.OnDrawListener {
+                        override fun onDraw() {
+                            if (elapsed < 0 && ready()) {
+                                elapsed = (System.nanoTime() - start) / 1_000_000
+                                view.post { view.viewTreeObserver.removeOnDrawListener(this) }
+                                latch.countDown()
+                            }
+                        }
+                    }
+                    view.viewTreeObserver.addOnDrawListener(listener)
+                    start = System.nanoTime()
+                    change()
+                    view.invalidate()
+                }
+                check(latch.await(5, TimeUnit.SECONDS))
+                return elapsed
+            }
+            val opens = mutableListOf<Long>()
+            val saves = mutableListOf<Long>()
+            repeat(100) {
+                Thread.sleep(if (it == 0) 2000L else 450L)
+                opens += drawAfter({ check(model.ready); model.edit(true) }) { model.editing }
+                scene.onActivity { model.press("1") }
+                Thread.sleep(100)
+                val prior = model.savedAt
+                saves += drawAfter(model::save) { !model.editing && model.savedAt > prior }
+            }
+            report("open-draw", opens.sorted())
+            report("save-draw", saves.sorted())
+        }
     }
 
     private suspend fun seed(db: BookDatabase, month: YearMonth) {
@@ -83,6 +136,10 @@ class PerformanceTest {
             action(it)
             (System.nanoTime()-start)/1000000
         }.sorted()
+        report(label, samples)
+    }
+
+    private fun report(label: String, samples: List<Long>) {
         Log.i("M15","$label ms median=${samples[49]} P95=${samples[94]} max=${samples.last()}")
     }
 }

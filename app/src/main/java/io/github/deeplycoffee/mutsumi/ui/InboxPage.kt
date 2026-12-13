@@ -31,7 +31,7 @@ internal fun stamp(time: Long, zone: String = ZoneId.systemDefault().id) =
 
 @Composable
 internal fun Peek() {
-    Chibi(R.drawable.eyes_watch, Modifier.fillMaxWidth().padding(top = 8.dp).height(62.dp))
+    Chibi(Pose.CHECK, Modifier.fillMaxWidth().padding(top = 8.dp).height(62.dp))
 }
 
 @Composable
@@ -55,14 +55,8 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
             SubHeader(parent, if (pending) "待确认" else "识别记录", back) {
                 TextButton({ pending = !pending; limit = 30; filter = 0 }) { Text(if (pending) "识别记录" else "待确认") }
             }
-            if (pending) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("全部", "疑似重复", "待补全", "退款").forEachIndexed { i, name ->
-                    val colors = MaterialTheme.colorScheme
-                    TextButton({ filter = i; limit = 30 }, Modifier.weight(if (i == 1) 1.4f else 1f),
-                        contentPadding = PaddingValues(2.dp), colors = ButtonDefaults.textButtonColors(
-                            containerColor = if (filter == i) colors.primary else colors.surfaceContainer,
-                            contentColor = if (filter == i) colors.onPrimary else colors.onSurface)) { Text(name) }
-                }
+            if (pending) BookTabs(listOf("全部", "疑似重复", "待补全", "退款"), filter) {
+                filter = it; limit = 30
             } else TextButton({ clear = true }) { Text("清空已处理记录") }
             if (pending && filter in listOf(0, 2)) InstantDeck(model, front, Modifier.padding(vertical = 8.dp), compare = true)
             if (front == null && model.display.company >= 2 && model.display.chibi && rows.isNotEmpty()) Peek()
@@ -71,7 +65,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
             if (records != null && rows.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 56.dp),horizontalAlignment = Alignment.CenterHorizontally) {
                     if (model.display.company > 0 && model.display.chibi) {
-                        Chibi(if (filter == 0 && pending) R.drawable.eyes_joy else R.drawable.eyes_watch,
+                        Chibi(if (filter == 0 && pending) Pose.PAUSE else Pose.CHECK,
                             Modifier.size(108.dp,60.dp))
                     }
                     Text(if (filter != 0) "没有符合条件的提醒" else if (pending) "已全部核对" else "暂无识别记录",
@@ -168,6 +162,9 @@ internal fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) 
     var paired by remember(minor) { mutableStateOf<Candidate?>(null) }
     var shop by remember { mutableStateOf(row.merchant.orEmpty()) }
     val recent by remember { model.recentShops.catch { error = "最近商家读取失败" } }.collectAsState(emptyList())
+    val shortcuts = if (row.income || row.refund) emptyList() else remember(row, choices) {
+        model.shortcuts(row).catch { emit(emptyList()) }
+    }.collectAsState(emptyList()).value
     val rules by remember { model.rules.catch { error = "分类规则读取失败" } }.collectAsState(emptyList())
     var chosenCategory by remember { mutableStateOf(false) }
     fun changeShop(value: String) {
@@ -204,7 +201,7 @@ internal fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) 
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = Margin).imePadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (row.refund) "核对退款" else if (row.income) "核对收入" else "核对支出", style = MaterialTheme.typography.headlineMedium)
+            Text(if (row.refund) "核对退款" else if (row.income) "核对收入" else "核对支出", style = MaterialTheme.typography.titleLarge)
             Text(row.source.title + " · " + stamp(row.time, row.zone), style = MaterialTheme.typography.bodyMedium)
             if (!matches.isNullOrEmpty()) {
                 Text("分别保留将新增一笔，以下流水仍保留")
@@ -249,7 +246,18 @@ internal fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) 
                 }
                 HistoryPicker("账户", accounts.find { it.id == account }?.name ?: "请选择",
                     accounts.map { it.name to it.id }) { account = it }
-                ExpensePicker(model, category, row.income) { category = it; chosenCategory = true }
+                if (!row.income && shortcuts.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shortcuts.forEach { pick ->
+                            FilterChip(category == pick.choice.id, {
+                                category = if (category == pick.choice.id) null else pick.choice.id
+                                chosenCategory = true
+                                rule = false
+                            },label = { Text(pick.choice.name) },enabled = !busy)
+                        }
+                    }
+                }
+                ExpensePicker(model, category, row.income) { category = it; chosenCategory = true; rule = false }
                 if (!row.income && category != null && shop.isNotBlank()) Option("记住商家分类", "仅用于之后的提醒", rule) { rule = it }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

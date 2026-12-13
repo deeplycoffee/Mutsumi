@@ -94,7 +94,7 @@ internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
     val separate = amount.length > 11 || LocalDensity.current.fontScale > 1.3f
     val rowModifier = Modifier.fillMaxWidth().background(
         if (selected) colors.primaryContainer else Color.Transparent
-    ).clickable(enabled = onClick != null) { onClick?.invoke() }
+    ).then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
         .padding(horizontal = Margin).semantics(mergeDescendants = true) {}
     Column(rowModifier) {
         Row(Modifier.padding(vertical = if (roomy()) 12.dp else 9.dp), verticalAlignment = Alignment.CenterVertically) {

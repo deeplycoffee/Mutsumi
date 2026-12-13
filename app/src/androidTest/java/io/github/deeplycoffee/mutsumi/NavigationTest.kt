@@ -1,6 +1,8 @@
 package io.github.deeplycoffee.mutsumi
 
 import android.os.SystemClock
+import androidx.lifecycle.ViewModelProvider
+import io.github.deeplycoffee.mutsumi.ui.Pose
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
@@ -265,6 +267,49 @@ class NavigationTest {
             } finally {
                 info.flags = flags
                 automation.serviceInfo = info
+            }
+        }
+    }
+
+    @Test fun historyBackExitsSelectionAndSearchBeforeLeaving() {
+        ActivityScenario.launch(MainActivity::class.java).use { scene ->
+            click("流水")
+            click("搜索")
+            find("搜索备注")
+            click("多选")
+            find("已选 0 笔")
+            scene.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            find("多选")
+            find("搜索备注")
+            scene.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            find("月历")
+            find("多选")
+            automation.waitForIdle(150, 3000)
+            assertNull(automation.rootInActiveWindow.match("搜索备注"))
+        }
+    }
+
+    @Test fun eachThemeHasEightSeparatePoses() {
+        val daily = Pose.entries.map { it.image(false) }.toSet()
+        val stage = Pose.entries.map { it.image(true) }.toSet()
+        assertTrue(daily.size >= 8 && stage.size >= 8)
+        assertTrue(daily.intersect(stage).isEmpty())
+    }
+
+    @Test fun decimalAndClearLeaveDraftIntact() {
+        ActivityScenario.launch(MainActivity::class.java).use { scene ->
+            scene.onActivity {
+                val model = ViewModelProvider(it)[BookModel::class.java]
+                model.edit(true)
+                val draft = model.draft
+                "..05".forEach { key -> model.press(key.toString()) }
+                assertEquals("0.05", model.amount)
+                model.clearAmount()
+                assertEquals("", model.amount)
+                assertEquals(draft, model.draft)
+                "0008⌫".forEach { key -> model.press(key.toString()) }
+                assertEquals("", model.amount)
+                model.edit(false)
             }
         }
     }

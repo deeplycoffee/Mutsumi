@@ -2,7 +2,6 @@ package io.github.deeplycoffee.mutsumi.ui
 
 import android.content.res.Resources
 import android.graphics.*
-import io.github.deeplycoffee.mutsumi.R
 import androidx.core.graphics.createBitmap
 import io.github.deeplycoffee.mutsumi.data.Album
 import java.util.Locale
@@ -79,17 +78,10 @@ internal fun AlbumPrint.render(resources: Resources): Bitmap {
         val signature = if (title == "墨提斯账本") "M O R T I S" else "M U T S U M I"
         type("$signature      /      $year     —     $page",56,1140,26,ink)
         if (peek) {
-            val face = when (page % 4) {
-                1 -> R.drawable.eyes_sleep
-                2 -> R.drawable.eyes_watch
-                3 -> R.drawable.eyes_wink
-                else -> R.drawable.eyes_joy
-            }
-            for (id in listOfNotNull(R.drawable.peek, R.drawable.beret.takeIf { title == "墨提斯账本" }, face)) {
-                val layer = resources.getDrawable(id,null)
-                layer.setBounds(594,955,846,1095)
-                layer.draw(canvas)
-            }
+            val pose = Pose.entries[page % Pose.entries.size]
+            val portrait = resources.getDrawable(pose.image(title == "墨提斯账本"),null)
+            portrait.setBounds(642,939,798,1095)
+            portrait.draw(canvas)
         }
         canvas.drawLine(591f,1095f,850f,1095f,brush)
     }

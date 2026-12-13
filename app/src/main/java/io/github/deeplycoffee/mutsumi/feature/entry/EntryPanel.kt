@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
@@ -56,8 +57,7 @@ internal fun EntryPanel(model: BookModel) {
         QuickFields(model)
         if (roomy() && model.display.company >= 2 && model.display.chibi && !hidden) {
             Box(Modifier.fillMaxWidth().padding(top = 8.dp),contentAlignment = Alignment.Center) {
-                Chibi(if (amount.isBlank()) io.github.deeplycoffee.mutsumi.R.drawable.eyes_watch
-                    else io.github.deeplycoffee.mutsumi.R.drawable.eyes_wink,Modifier.size(90.dp,50.dp))
+                Chibi(if (amount.isBlank()) Pose.WATCH else Pose.THINK,Modifier.size(90.dp,50.dp))
             }
         }
         Spacer(Modifier.weight(1f))
@@ -69,7 +69,7 @@ internal fun EntryPanel(model: BookModel) {
                 HorizontalDivider(Modifier.weight(1.6f))
             }
         }
-        AmountPad(!model.saving, model::press)
+        AmountPad(!model.saving, model::press, model::clearAmount)
         Button(
             onClick = { model.save() },
             enabled = !model.saving && model.ready && !model.unavailable,
@@ -80,16 +80,22 @@ internal fun EntryPanel(model: BookModel) {
 }
 
 @Composable
-private fun AmountPad(enabled: Boolean, press: (String) -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun AmountPad(enabled: Boolean, press: (String) -> Unit, clear: () -> Unit) {
     Column(Modifier.padding(horizontal = Margin), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (line in listOf("123", "456", "789", ".0⌫")) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (key in line) {
                     Surface(
-                        onClick = { press(key.toString()) }, enabled = enabled,
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        color = if (key == '⌫') MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerLowest,
                         shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.weight(1f).heightIn(min = if (roomy()) 68.dp else 48.dp).semantics {
+                        modifier = Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                            .combinedClickable(enabled = enabled,
+                                onLongClickLabel = if (key == '⌫') "清空金额" else null,
+                                onLongClick = if (key == '⌫') clear else null,
+                                onClick = { press(key.toString()) })
+                            .heightIn(min = if (roomy()) 68.dp else 48.dp).semantics {
                             if (key == '⌫') contentDescription = "退格"
                             if (key == '.') contentDescription = "小数点"
                             if (key.isDigit()) contentDescription = "数字 $key"

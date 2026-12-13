@@ -14,6 +14,7 @@ import io.github.deeplycoffee.mutsumi.feature.entry.Draft
 import io.github.deeplycoffee.mutsumi.data.*
 import io.github.deeplycoffee.mutsumi.ledger.Money
 import io.github.deeplycoffee.mutsumi.ledger.Span
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import io.github.deeplycoffee.mutsumi.ledger.BillingCalendar
 import java.time.YearMonth
@@ -418,7 +419,10 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         private set
     var ready by mutableStateOf(false)
         private set
-    var historyRows by mutableStateOf<List<EntryRow>?>(null)
+    data class HistoryPageData(val rows: List<EntryRow>, val hasMore: Boolean) {
+        val grouped = rows.groupBy { it.bookDate }
+    }
+    var historyRows by mutableStateOf<HistoryPageData?>(null)
         private set
     var historyDays by mutableStateOf<List<DayTotal>>(emptyList())
         private set
@@ -454,14 +458,14 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             historyRequest++
             historyFilter = filter
             historyLoadedFilter = null
-            historyRows = emptyList()
+            historyRows = null
             historyDays = emptyList()
             historyCalendarDays = emptyList()
             historyHasMore = false
             historyError = null
         }
         val request = historyRequest
-        val offset = if (append) historyRows?.size ?: 0 else 0
+        val previous = if (append) historyRows?.rows.orEmpty() else emptyList()
         // The first page already covers every day. Writes invalidate the whole request.
         val loadedDays = historyDays.takeIf { append }
         val loadedCalendar = historyCalendarDays.takeIf { append }
@@ -472,19 +476,19 @@ class BookModel(application: Application) : AndroidViewModel(application) {
                     val database = app.database
                     database.withTransaction {
                         val dao = database.history()
-                        val page = dao.page(filter, historyPageSize, offset)
+                        val page = dao.page(filter, historyPageSize, after = previous.lastOrNull())
                         val days = loadedDays ?: dao.days(filter)
                         val calendarDays = loadedCalendar ?: if (filter.selectedDate != null && filter.rangeStart == null) {
                             dao.days(filter.copy(selectedDate = null))
                         } else days
-                        Triple(page, days, calendarDays)
+                        Triple(HistoryPageData(previous + page, page.size == historyPageSize), days, calendarDays)
                     }
                 }
                 if (request == historyRequest) {
-                    historyRows = if (append) (historyRows.orEmpty() + result.first) else result.first
+                    historyRows = result.first
                     historyDays = result.second
                     historyCalendarDays = result.third
-                    historyHasMore = result.first.size == historyPageSize
+                    historyHasMore = result.first.hasMore
                     historyError = null
                     historyLoadedFilter = filter
                 }
@@ -519,13 +523,30 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         LedgerWriter(app.database,selection).restore(ids)
     }.also { changed -> if (changed) invalidateHistory() }
 
+    suspend fun recentCategories(scope: BookScope) = withContext(Dispatchers.IO) {
+        app.database.entries().recent(scope.book,scope.currency).first()
+            .mapNotNull { it.category }.groupingBy { it }.eachCount()
+    }
+
+    fun clearAmount() {
+        if (!editing || saving) return
+        amount = ""
+        error = null
+    }
+
     fun press(key: String) {
         if (!editing || saving) return
         if (key != "⌫" && amount.length >= 22) {
             error = "金额过长，请退格修改"
             return
         }
-        amount = if (key == "⌫") amount.dropLast(1) else amount + key
+        amount = when {
+            key == "⌫" -> amount.dropLast(1)
+            key == "." && amount.isEmpty() -> "0."
+            key == "." && '.' in amount -> return
+            amount == "0" && key != "." -> key
+            else -> amount + key
+        }
         error = null
     }
 

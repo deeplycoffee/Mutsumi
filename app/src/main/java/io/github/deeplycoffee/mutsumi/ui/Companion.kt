@@ -67,25 +67,19 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
             if (d.artwork && d.company > 0) CoverPicker(d,update)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (d.stage) "墨提斯的陪伴" else "小睦的陪伴",Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
-                if (d.company > 0 && d.chibi) Chibi(when (d.company) {
-                    1 -> R.drawable.eyes_watch
-                    2 -> R.drawable.eyes_wink
-                    else -> R.drawable.eyes_joy
-                },Modifier.size(68.dp,38.dp),d.stage)
-            }
-            Row {
-                listOf("关闭","克制","适中","丰富").forEachIndexed { index, label ->
-                    TextButton({ update(d.copy(company = index)) },Modifier.weight(1f),
-                        contentPadding = PaddingValues(2.dp),colors = ButtonDefaults.textButtonColors(
-                            containerColor = if (index == d.company) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surface)) { Text(label) }
+                if (d.company > 0 && d.chibi) {
+                    var pose by remember(d.stage) { mutableIntStateOf(0) }
+                    Chibi(Pose.entries[pose], Modifier.size(64.dp).clickable(onClickLabel = "下一个动作") {
+                        pose = (pose + 1) % Pose.entries.size
+                    }, d.stage, describe = true)
                 }
             }
+            BookTabs(listOf("关闭","克制","适中","丰富"), d.company) { update(d.copy(company = it)) }
             Text(listOf("隐藏插画、角色和对白","只在本期流水问候","也出现在历史月份和核对页","增加保存反馈和天气问候")[d.company],
                 style = MaterialTheme.typography.bodyMedium)
             if (d.company > 0) {
-                Option("主题插画","总览、设置与快记",d.artwork) { update(d.copy(artwork = it)) }
-                Option(if (d.stage) "Q 版墨提斯" else "Q 版小睦","流水中的探头形象",d.chibi) { update(d.copy(chibi = it)) }
+                Option("主题插画","总览与主题预览",d.artwork) { update(d.copy(artwork = it)) }
+                Option(if (d.stage) "Q 版墨提斯" else "Q 版小睦","轻点角色，切换八种动作",d.chibi) { update(d.copy(chibi = it)) }
                 if (d.chibi) Option("微动效","滚动时静止，跟随系统动画设置",d.motion) { update(d.copy(motion = it)) }
                 Option("对白","时段问候与当日收支反馈",d.dialogue) { update(d.copy(dialogue = it)) }
                 if (d.company == 3 && d.dialogue && !d.privateMode) {
@@ -137,13 +131,24 @@ internal fun greeting(d: Display, now: LocalDateTime, expense: Long?, remaining:
     return hello
 }
 
+internal enum class Pose(val daily: Int, val stage: Int, val quiet: String, val theatre: String) {
+    WATCH(R.drawable.mutsumi_0, R.drawable.mortis_0, "探头", "托腮"),
+    CHECK(R.drawable.mutsumi_1, R.drawable.mortis_1, "读书", "拿放大镜"),
+    THINK(R.drawable.mutsumi_2, R.drawable.mortis_2, "思考", "轻声示意"),
+    HUG(R.drawable.mutsumi_3, R.drawable.mortis_3, "抱黄瓜", "抱人偶"),
+    PAUSE(R.drawable.mutsumi_4, R.drawable.mortis_4, "喝茶", "鼓脸"),
+    CHEER(R.drawable.mutsumi_5, R.drawable.mortis_5, "点赞", "眨眼"),
+    MUSIC(R.drawable.mutsumi_6, R.drawable.mortis_6, "练琴", "举面具"),
+    REST(R.drawable.mutsumi_7, R.drawable.mortis_7, "打盹", "小憩");
+
+    fun image(beret: Boolean) = if (beret) stage else daily
+}
+
 @Composable
-internal fun Chibi(face: Int, modifier: Modifier, beret: Boolean = LocalStyle.current == "Mortis·舞台") {
-    Box(modifier) {
-        Image(painterResource(R.drawable.peek), null, Modifier.matchParentSize())
-        if (beret) Image(painterResource(R.drawable.beret),null,Modifier.matchParentSize())
-        Image(painterResource(face), null, Modifier.matchParentSize())
-    }
+internal fun Chibi(pose: Pose, modifier: Modifier, beret: Boolean = LocalStyle.current == "Mortis·舞台",
+                   describe: Boolean = false) {
+    val label = if (beret) "墨提斯 · ${pose.theatre}" else "小睦 · ${pose.quiet}"
+    Image(painterResource(pose.image(beret)), label.takeIf { describe }, modifier)
 }
 
 @Composable
@@ -172,7 +177,7 @@ internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (d.chibi) {
             val pose = remember { Animatable(0f) }
-            var reaction by remember { mutableIntStateOf(0) }
+            var reaction by remember(message,d.stage) { mutableIntStateOf(0) }
             var played by remember(message,reaction) { mutableStateOf(false) }
             val tilt = when {
                 (totals?.second ?: 1) <= 0 -> -6f
@@ -188,20 +193,24 @@ internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
                     }
                 }
             }
-            val face = when {
-                reaction == 1 -> R.drawable.eyes_wink
-                reaction == 2 || saved && !d.privateMode -> R.drawable.eyes_joy
-                reaction == 3 || now.hour !in 6..21 -> R.drawable.eyes_sleep
-                now.hour < 11 -> R.drawable.eyes_wink
-                else -> R.drawable.eyes_watch
+            val initial = when {
+                saved && !d.privateMode -> Pose.CHEER
+                now.hour !in 6..21 -> Pose.REST
+                !d.privateMode && (totals?.second ?: 1) <= 0 -> Pose.THINK
+                now.hour < 10 -> Pose.WATCH
+                now.hour < 12 -> Pose.CHECK
+                now.hour < 14 -> Pose.HUG
+                now.hour < 18 -> Pose.PAUSE
+                else -> Pose.MUSIC
             }
-            Chibi(face,Modifier.size(86.dp,48.dp).clickable(onClickLabel = "换个表情") {
-                reaction = (reaction + 1) % 4
+            val face = Pose.entries[(initial.ordinal + reaction) % Pose.entries.size]
+            Chibi(face,Modifier.size(60.dp).clickable(onClickLabel = "换个表情") {
+                reaction = (reaction + 1) % Pose.entries.size
             }.graphicsLayer {
                 val amount = if (d.motion && !played && !scroll.isScrollInProgress) pose.value else 0f
                 rotationZ = tilt * amount
                 translationY = 5.dp.toPx() * amount - 6.dp.toPx() * kotlin.math.sin(amount * Math.PI).toFloat()
-            },d.stage)
+            },d.stage, describe = true)
         }
         if (d.dialogue) Text(message,Modifier.padding(start = 10.dp),style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

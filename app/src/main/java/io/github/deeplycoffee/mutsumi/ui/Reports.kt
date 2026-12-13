@@ -15,6 +15,10 @@ import io.github.deeplycoffee.mutsumi.ledger.*
 import java.time.LocalDate
 import java.time.YearMonth
 import android.app.DatePickerDialog
+import android.content.res.Configuration
+import android.view.ContextThemeWrapper
+import androidx.compose.ui.graphics.luminance
+import io.github.deeplycoffee.mutsumi.R
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.platform.LocalContext
@@ -37,11 +41,37 @@ internal fun Span.label() = when {
 
 @Composable
 internal fun DateButton(day: LocalDate, label: String, pick: (LocalDate) -> Unit) {
+    val open = datePicker(day, pick = pick)
+    TextButton(open) { Text(label) }
+}
+
+@Composable
+internal fun datePicker(day: LocalDate, pastOnly: Boolean = false, pick: (LocalDate) -> Unit): () -> Unit {
     val context = LocalContext.current
-    TextButton({
-        DatePickerDialog(context, { _, y, m, d -> pick(LocalDate.of(y, m + 1, d)) },
-            day.year, day.monthValue - 1, day.dayOfMonth).show()
-    }) { Text(label) }
+    val dark = MaterialTheme.colorScheme.surface.luminance() < .5f
+    val theme = when (LocalStyle.current) {
+        "Mortis·舞台" -> if (dark) R.style.CalendarStageNight else R.style.CalendarStage
+        "雨音" -> if (dark) R.style.CalendarRainNight else R.style.CalendarRain
+        else -> if (dark) R.style.CalendarDailyNight else R.style.CalendarDaily
+    }
+    var visible by rememberSaveable { mutableStateOf(false) }
+    val onPick by rememberUpdatedState(pick)
+    if (visible) DisposableEffect(context, theme, day) {
+        val localized = ContextThemeWrapper(context, theme).apply {
+            applyOverrideConfiguration(Configuration().apply { setLocale(java.util.Locale.SIMPLIFIED_CHINESE) })
+        }
+        val dialog = DatePickerDialog(localized, theme, { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) },
+            day.year, day.monthValue - 1, day.dayOfMonth)
+        if (pastOnly) dialog.datePicker.maxDate = System.currentTimeMillis()
+        val secure = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if (((context as? android.app.Activity)?.window?.attributes?.flags ?: 0) and secure != 0) {
+            dialog.window?.addFlags(secure)
+        }
+        dialog.setOnDismissListener { visible = false }
+        dialog.show()
+        onDispose { dialog.setOnDismissListener(null); dialog.dismiss() }
+    }
+    return { visible = true }
 }
 
 @Composable
@@ -115,24 +145,14 @@ internal fun Reports(model: BookModel) {
             TextButton({ numbers = !numbers }) { Text(if (numbers) "图表" else "数字表") }
             FilledTonalButton({ planning = true }) { Text("预算") }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = Margin), horizontalArrangement = Arrangement.SpaceBetween) {
-            val day = if (LocalDate.now() in span) LocalDate.now() else span.start
-            listOf("周","月","季","年","自定义").forEachIndexed { i, name ->
-                val mode = Period.entries[i]
-                val selected = period == mode
-                Surface(onClick = {
-                    when (mode) {
-                        Period.WEEK -> show(Span.week(day), mode)
-                        Period.MONTH -> show(calendar.periodOf(day), mode)
-                        Period.QUARTER -> show(Span.quarter(day), mode)
-                        Period.YEAR -> show(Span.year(day), mode)
-                        Period.CUSTOM -> custom = true
-                    }
-                }, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
-                    shape = MaterialTheme.shapes.extraLarge) {
-                    Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center) { Text(name, style = MaterialTheme.typography.labelMedium) }
-                }
+        BookTabs(listOf("周","月","季","年","自定义"), period.ordinal, Modifier.padding(horizontal = Margin)) { i ->
+            val day = LocalDate.now().takeIf { it in span } ?: span.start
+            when (val mode = Period.entries[i]) {
+                Period.WEEK -> show(Span.week(day), mode)
+                Period.MONTH -> show(calendar.periodOf(day), mode)
+                Period.QUARTER -> show(Span.quarter(day), mode)
+                Period.YEAR -> show(Span.year(day), mode)
+                Period.CUSTOM -> custom = true
             }
         }
         PeriodBar(span.label(), { show(calendar.shift(span,period, it)) }) {

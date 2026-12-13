@@ -1,0 +1,20 @@
+<resources>
+    <style name="CalendarDaily" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#386B63</item>
+    </style>
+    <style name="CalendarDailyNight" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#B8D2C3</item>
+    </style>
+    <style name="CalendarRain" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#405F82</item>
+    </style>
+    <style name="CalendarRainNight" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#B6D3F3</item>
+    </style>
+    <style name="CalendarStage" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#87405B</item>
+    </style>
+    <style name="CalendarStageNight" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#F1B6C7</item>
+    </style>
+</resources>

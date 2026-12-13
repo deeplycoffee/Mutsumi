@@ -1,6 +1,5 @@
 package io.github.deeplycoffee.mutsumi.ui
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -9,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.deeplycoffee.mutsumi.BookModel
@@ -111,7 +109,6 @@ internal fun OriginalPicker(model: BookModel, row: Candidate, original: Refundab
 
 @Composable
 internal fun RefundDialog(model: BookModel, row: EntryRow, close: (String?) -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val id = remember { UUID.randomUUID().toString() }
     var amount by remember { mutableStateOf("") }
@@ -128,10 +125,7 @@ internal fun RefundDialog(model: BookModel, row: EntryRow, close: (String?) -> U
                 remaining?.let { SectionLabel("退回原账户 · 可退 " + funds(it, false)) }
                 OutlinedTextField(amount, { amount = it.take(18) }, singleLine = true,
                     label = { Text("到账金额（${row.currency}）") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedButton({
-                    DatePickerDialog(context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) },
-                        date.year, date.monthValue - 1, date.dayOfMonth).show()
-                }) { Text("到账日期  $date") }
+                OutlinedButton(datePicker(date) { date = it }) { Text("到账日期  $date") }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         }, confirmButton = { Button({

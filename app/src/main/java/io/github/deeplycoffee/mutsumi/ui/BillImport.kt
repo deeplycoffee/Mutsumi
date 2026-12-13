@@ -255,7 +255,6 @@ private fun BatchList(model: BookModel, close: () -> Unit) {
 
 @Composable
 private fun CorrectLine(payment: Payment, close: () -> Unit, save: suspend (LocalDate, String) -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var amount by remember { mutableStateOf(Money(requireNotNull(payment.minor), "CNY").decimal()) }
     var day by remember { mutableStateOf(Instant.ofEpochMilli(payment.time).atZone(ZoneId.of(payment.zone)).toLocalDate()) }
@@ -264,11 +263,7 @@ private fun CorrectLine(payment: Payment, close: () -> Unit, save: suspend (Loca
     AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("调整后重新比对") },
         text = {
             Column {
-                TextButton({
-                    android.app.DatePickerDialog(context, { _, year, month, date ->
-                        day = LocalDate.of(year, month + 1, date)
-                    }, day.year, day.monthValue - 1, day.dayOfMonth).show()
-                }) { Text("日期 · $day") }
+                DateButton(day, "日期 · $day") { day = it }
                 OutlinedTextField(amount, { amount = it.take(22) }, label = { Text("金额（元）") }, singleLine = true)
                 Text(if (failed) "金额或日期无效，请重试" else "订单号不变，疑似重复请重新勾选。")
             }

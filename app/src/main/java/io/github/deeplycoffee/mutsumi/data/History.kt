@@ -44,11 +44,15 @@ interface HistoryDao {
     @Query("""
         SELECT * FROM entry e
         $HISTORY_WHERE
+        AND e.bookDate <= :beforeDay
+        AND (e.bookDate < :beforeDay OR :beforeId IS NULL OR e.createdAt < :beforeTime
+            OR (e.createdAt = :beforeTime AND e.id < :beforeId))
         ORDER BY e.bookDate DESC, e.createdAt DESC, e.id DESC LIMIT :limit OFFSET :offset
     """)
     suspend fun page(
         book: String, currency: String, start: String, end: String, kind: Kind?, account: String?, category: String?,
-        text: String, showVoided: Boolean, limit: Int, offset: Int
+        text: String, showVoided: Boolean, limit: Int, offset: Int,
+        beforeDay: String, beforeTime: Long, beforeId: String?
     ): List<EntryRow>
 
     @Query("""
@@ -66,9 +70,10 @@ interface HistoryDao {
     ): List<DayTotal>
 }
 
-internal suspend fun HistoryDao.page(filter: HistoryFilter, limit: Int = 40, offset: Int = 0) =
+internal suspend fun HistoryDao.page(filter: HistoryFilter, limit: Int = 40, offset: Int = 0, after: EntryRow? = null) =
     page(filter.scope.book, filter.scope.currency, filter.start, filter.end, filter.kind, filter.account, filter.category,
-        escapeHistorySearch(filter.text.trim()), filter.showVoided, limit, offset)
+        escapeHistorySearch(filter.text.trim()), filter.showVoided, limit, offset,
+        after?.bookDate ?: filter.end, after?.createdAt ?: 0, after?.id)
 
 internal suspend fun HistoryDao.days(filter: HistoryFilter) =
     days(filter.scope.book, filter.scope.currency, filter.start, filter.end, filter.kind, filter.account, filter.category,

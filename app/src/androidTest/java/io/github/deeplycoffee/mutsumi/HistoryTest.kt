@@ -42,6 +42,9 @@ class HistoryTest {
         val first = db.history().page(dec, 10, 0)
         val second = db.history().page(dec, 10, 10)
         val third = db.history().page(dec, 10, 20)
+        assertEquals(second, db.history().page(dec, 10, after = first.last()))
+        assertEquals(third, db.history().page(dec, 10, after = second.last()))
+        assertTrue(db.history().page(dec, 10, after = third.last()).isEmpty())
         assertEquals(26, first.size + second.size + third.size)
         assertEquals("fee-transfer", first.first().id)
         val all = first + second + third
