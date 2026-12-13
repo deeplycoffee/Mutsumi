@@ -85,7 +85,7 @@ internal fun AlbumPrint.render(resources: Resources): Bitmap {
                 3 -> R.drawable.eyes_wink
                 else -> R.drawable.eyes_joy
             }
-            for (id in listOfNotNull(R.drawable.peek, R.drawable.beret.takeIf { art == R.drawable.mortis }, face)) {
+            for (id in listOfNotNull(R.drawable.peek, R.drawable.beret.takeIf { title == "墨提斯账本" }, face)) {
                 val layer = resources.getDrawable(id,null)
                 layer.setBounds(594,955,846,1095)
                 layer.draw(canvas)

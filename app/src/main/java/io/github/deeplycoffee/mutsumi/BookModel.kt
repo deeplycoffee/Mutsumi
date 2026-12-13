@@ -42,7 +42,10 @@ data class Display(
     val weather: String = "",
     val city: String = "",
     val cover: Int = 0,
-    val stageFolded: Boolean = false
+    val stageFolded: Boolean = false,
+    val stageCover: Int = 0,
+    val dailyRotation: Set<String> = emptySet(),
+    val stageRotation: Set<String> = emptySet()
 ) {
     val stage get() = style == "Mortis·舞台"
     val title get() = if (stage) "墨提斯账本" else "小睦账本"
@@ -124,8 +127,11 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             preferences.getBoolean("dialogue",true), preferences.getBoolean("touch",true),
             preferences.getBoolean("hideWidget",true),
             preferences.getString("weather",null).orEmpty(), preferences.getString("city",null).orEmpty(),
-            preferences.getInt("cover",0).takeIf { it in 0..6 } ?: 0,
-            preferences.getBoolean("stageFolded",preferences.getInt("cover",0) == 6)
+            preferences.getInt("cover",0).takeIf { it in 0..6 || it == 8 } ?: 0,
+            preferences.getBoolean("stageFolded",preferences.getInt("cover",0) == 6),
+            preferences.getInt("stageCover",0).takeIf { it in 0..6 } ?: 0,
+            preferences.getStringSet("dailyRotation",null).orEmpty(),
+            preferences.getStringSet("stageRotation",null).orEmpty()
         )
     )
         private set
@@ -138,6 +144,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             putBoolean("dialogue",next.dialogue).putBoolean("touch",next.touch)
             putBoolean("hideWidget",next.hideWidget)
             putInt("cover",next.cover).putBoolean("stageFolded",next.stageFolded)
+            putInt("stageCover",next.stageCover)
+            putStringSet("dailyRotation",next.dailyRotation).putStringSet("stageRotation",next.stageRotation)
             putString("weather",next.weather).putString("city",next.city)
             putBoolean("private", next.privateMode)
             putBoolean("artwork", next.artwork)

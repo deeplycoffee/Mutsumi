@@ -1,6 +1,7 @@
 package io.github.deeplycoffee.mutsumi.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import io.github.deeplycoffee.mutsumi.capture.Source
 import io.github.deeplycoffee.mutsumi.capture.suggest
@@ -91,7 +92,8 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
             }
             if (matches.isNotEmpty()) {
                 Comparison(model, row, matches, { selected = row }) { message = it }
-            } else Surface(Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = MaterialTheme.shapes.large,
+            } else Surface(Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                .clickable(enabled = !hidden && row.state == "待确认",onClickLabel = "核对") { selected = row }, shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

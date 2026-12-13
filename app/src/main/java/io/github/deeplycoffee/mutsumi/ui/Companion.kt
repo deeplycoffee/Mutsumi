@@ -7,7 +7,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.*
@@ -26,6 +26,12 @@ import io.github.deeplycoffee.mutsumi.R
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 
+internal fun themeLabel(style: String) = when (style) {
+    "Mortis·舞台" -> "墨提斯"
+    "雨音" -> "雨音"
+    else -> "日常"
+}
+
 @Composable
 internal fun Appearance(model: BookModel, back: () -> Unit) {
     BackHandler(onBack = back)
@@ -33,15 +39,13 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
     val update = model::changeDisplay
     Column(Modifier.verticalScroll(rememberScrollState())) {
         SubHeader("设置","主题与陪伴",back)
-        val now = java.time.LocalDateTime.now()
-        val art = d.artId(now.monthValue,now)
-        Cover(art != null,compact = true,imageId = art ?: R.drawable.rain) {
-            Text(d.style,Modifier.padding(Margin),color = androidx.compose.ui.graphics.Color.White,
-                style = MaterialTheme.typography.headlineMedium)
-        }
-        Column(Modifier.padding(horizontal = Margin, vertical = 12.dp)) {
-            Text("主题",style = MaterialTheme.typography.titleMedium)
-            val shortLabels = LocalDensity.current.fontScale > 1.2f
+        val art = currentArt(d,LocalDateTime.now().monthValue)
+        Column(Modifier.padding(horizontal = Margin, vertical = 8.dp)) {
+            if (art != null) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1.78f).clip(MaterialTheme.shapes.extraLarge).background(sceneInk)) {
+                    CoverPainting(art,d.motion,Modifier.matchParentSize())
+                }
+            }
             Row(Modifier.fillMaxWidth().selectableGroup().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("若葉·日常","雨音","Mortis·舞台").forEach { name ->
                     CompositionLocalProvider(LocalStyle provides name) {
@@ -53,7 +57,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(44.dp,10.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(
                                 listOf(sceneAccent,sceneInk)),MaterialTheme.shapes.large))
-                            Text(if (shortLabels) name.substringAfter('·') else name,
+                            Text(themeLabel(name),
                                 Modifier.padding(top = 6.dp),style = MaterialTheme.typography.labelMedium)
                         }
                     }

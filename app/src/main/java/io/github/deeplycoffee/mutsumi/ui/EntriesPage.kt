@@ -41,8 +41,8 @@ internal fun Cover(artwork: Boolean, compact: Boolean = false,
     ) {
         if (artwork) {
             CoverPainting(imageId,motion,Modifier.matchParentSize())
-            if (LocalStyle.current != "若葉·日常") Box(Modifier.matchParentSize().background(
-                androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(sceneInk.copy(alpha=.88f),sceneAccent.copy(alpha=.18f)))))
+            Box(Modifier.matchParentSize().background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to sceneInk.copy(alpha=.72f), .42f to sceneInk.copy(alpha=.44f), .72f to Color.Transparent)))
         }
         content()
     }

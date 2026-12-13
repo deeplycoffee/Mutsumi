@@ -6,11 +6,12 @@ import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,35 +29,45 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val covers = listOf("自动轮换","晨光","雨窗","谢幕","花火","初雪","折叠")
+// Persisted IDs 6 and 7 in the daily theme were fold and legacy Mortis.
+private data class Painting(val key: Int, val name: String, val image: Int)
+private val dailyArt = listOf(
+    Painting(1,"晨光",R.drawable.dawn), Painting(2,"雨窗",R.drawable.rain),
+    Painting(3,"谢幕",R.drawable.dusk), Painting(4,"花火",R.drawable.summer),
+    Painting(5,"初雪",R.drawable.winter), Painting(8,"小满",R.drawable.garden)
+)
+private val stageArt = listOf(
+    Painting(1,"序幕",R.drawable.mortis), Painting(2,"针脚",R.drawable.stitch),
+    Painting(3,"返场",R.drawable.encore), Painting(4,"樱桃",R.drawable.cafe),
+    Painting(5,"末班车",R.drawable.lasttrain), Painting(6,"休止符",R.drawable.rehearsal)
+)
+private val Display.collection get() = if (stage) stageArt else dailyArt
+private val Display.rotation get() = if (stage) stageRotation else dailyRotation
+private val Display.pool get() = collection.filter { it.key.toString() in rotation }.ifEmpty { collection }
+internal fun Display.togglePainting(id: Int): Display {
+    val chosen = pool.map { it.key.toString() }.toSet()
+    val key = id.toString()
+    val next = if (key in chosen && chosen.size > 1) chosen - key else chosen + key
+    return if (stage) copy(stageRotation = next) else copy(dailyRotation = next)
+}
+private val Display.choice get() = if (stage) stageCover else cover
 internal val Display.folded get() = if (stage) stageFolded else cover == 6
 
-// A five-day cycle keeps the picture stable across navigation and app restarts.
-private val daylight = listOf(1,2,4,5,3)
-private val evening = listOf(3,4,5,2,1)
-
+// Current month changes at 06:00 and 18:00. Other months have stable seasonal art.
+private val seasons = listOf(4,4,0,5,5,1,3,3,2,2,1,4)
 internal fun Display.artId(month: Int, now: LocalDateTime): Int? {
     if (!artwork || company == 0 || folded) return null
-    if (stage) return R.drawable.mortis
-    val scene = when {
-        cover in 1..5 -> cover
-        month == now.monthValue -> {
-            val cycle = if (now.hour in 6..17) daylight else evening
-            cycle[Math.floorMod(now.toLocalDate().toEpochDay(),cycle.size.toLong()).toInt()]
-        }
-        month in 3..5 -> 1
-        month == 6 -> 2
-        month in 7..8 -> 4
-        month in 9..11 -> 3
-        else -> 5
-    }
-    return when (scene) {
-        1 -> R.drawable.dawn
-        3 -> R.drawable.dusk
-        4 -> R.drawable.summer
-        5 -> R.drawable.winter
-        else -> R.drawable.rain
-    }
+    collection.find { it.key == choice }?.let { return it.image }
+    val images = pool
+    val index = if (month == now.monthValue) {
+        val day = now.minusHours(6).toLocalDate().toEpochDay()
+        val evening = now.hour !in 6..17
+        // Two choices alternate strictly by morning/evening. Larger sets also vary by date.
+        if (images.size == 2) {
+            if (evening) 1 else 0
+        } else Math.floorMod(day + if (evening) 4L else 2L,images.size.toLong()).toInt()
+    } else if (images.size == collection.size) seasons[month - 1] else (month - 1) % images.size
+    return images[index].image
 }
 
 @Composable
@@ -67,7 +78,7 @@ internal fun currentArt(display: Display, month: Int): Int? {
             do {
                 val time = LocalDateTime.now()
                 value = time
-                if (!display.artwork || display.company == 0 || display.stage || display.cover != 0) break
+                if (!display.artwork || display.company == 0 || display.folded || display.choice != 0) break
                 kotlinx.coroutines.delay((60L - time.minute) * 60_000 - time.second * 1000)
             } while (true)
         }
@@ -77,47 +88,66 @@ internal fun currentArt(display: Display, month: Int): Int? {
 
 @Composable
 internal fun CoverPicker(d: Display, update: (Display) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    fun select(id: Int) {
+        update(if (d.stage) d.copy(stageCover = id,stageFolded = false) else d.copy(cover = id))
+    }
+    val rotating = !d.folded && d.choice == 0
+    val included = d.pool
+    Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+        Text("封面",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+        FilterChip(!d.folded && !rotating,{
+            val now = LocalDateTime.now()
+            val current = d.artId(now.monthValue,now)
+            select(d.collection.find { it.image == current }?.key ?: included.first().key)
+        },label = { Text("固定") })
+        Spacer(Modifier.width(6.dp))
+        FilterChip(rotating,{ select(0) },label = { Text("轮播") })
+        Spacer(Modifier.width(8.dp))
+        FilterChip(d.folded,{
+            if (d.folded) select(0)
+            else update(if (d.stage) d.copy(stageFolded = true) else d.copy(cover = 6))
+        },label = { Text("折叠") })
+    }
+    if (rotating) {
+        val hint = if (included.size == 1) "再选一幅即可轮播" else "已选 ${included.size} 幅    ·    早晚轮播"
+        Text(hint,style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
+    }
+    Column(Modifier.padding(vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        d.collection.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (art in row) {
+                    val selected = if (rotating) art in included else !d.folded && d.choice == art.key
+                    val shape = MaterialTheme.shapes.medium
+                    Box(Modifier.weight(1f).aspectRatio(1.55f).clip(shape)
+                        .selectable(selected,role = if (rotating) Role.Checkbox else Role.RadioButton) { if (rotating) update(d.togglePainting(art.key)) else select(art.key) }
+                        .border(2.dp,if (selected && !rotating) colors.primary else Color.Transparent,shape)
+                        .padding(4.dp).clip(MaterialTheme.shapes.small).background(sceneInk)) {
+                        key(art.image) { Thumbnail(art.image,Modifier.matchParentSize()) }
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                            listOf(Color.Transparent,sceneInk.copy(alpha = .6f)))))
+                        if (rotating && selected) Text("✓",Modifier.align(Alignment.TopStart).padding(start = 6.dp),
+                            color = Color.White,style = MaterialTheme.typography.labelMedium)
+                        Text(art.name,Modifier.align(Alignment.BottomStart).padding(5.dp),
+                            color = Color.White,style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Thumbnail(id: Int, modifier: Modifier) {
     val resources = LocalContext.current.resources
-    val now = remember { LocalDateTime.now() }
-    if (d.stage) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),verticalAlignment = Alignment.CenterVertically) {
-            Text("墨提斯封面",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
-            Switch(!d.stageFolded,{ update(d.copy(stageFolded = !it)) })
-        }
-        return
-    }
-    val strip = rememberLazyListState(d.cover.coerceIn(covers.indices))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("月度封面",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
-        Text("左右滑动选画",style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    LazyRow(Modifier.padding(vertical = 12.dp),state = strip,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(covers.size) { index ->
-            val active = d.cover == index
-            val choice = d.copy(cover = index)
-            val id = choice.artId(now.monthValue,now)
-            val small by produceState<Bitmap?>(null,id) {
-                value = if (id == null) null else withContext(Dispatchers.IO) {
-                    try {
-                        BitmapFactory.decodeResource(resources,id,BitmapFactory.Options().apply { inSampleSize = 4 })
-                    } catch (_: Resources.NotFoundException) { null }
-                }
-            }
-            val colors = MaterialTheme.colorScheme
-            val shape = MaterialTheme.shapes.medium
-            Column(Modifier.width(94.dp).clip(shape).selectable(active) { update(choice) },
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.fillMaxWidth().height(64.dp).border(if (active) 2.dp else 1.dp,
-                    if (active) colors.primary else colors.outlineVariant,shape)
-                    .padding(4.dp).clip(MaterialTheme.shapes.small).background(sceneInk),contentAlignment = Alignment.Center) {
-                    small?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale = ContentScale.Crop) }
-                    if (id == null) Text("—",color = androidx.compose.ui.graphics.Color.White)
-                }
-                Text(covers[index],Modifier.padding(top = 5.dp),style = MaterialTheme.typography.labelMedium,
-                    color = if (active) colors.primary else colors.onSurfaceVariant)
-            }
+    val small by produceState<Bitmap?>(null,id) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                BitmapFactory.decodeResource(resources,id,BitmapFactory.Options().apply { inSampleSize = 4 })
+            } catch (_: Resources.NotFoundException) { null }
         }
     }
+    small?.let { Image(it.asImageBitmap(),null,modifier,contentScale = ContentScale.Crop) }
 }
 
 // At most two decoded paintings. A missing optional image leaves the themed ink background.

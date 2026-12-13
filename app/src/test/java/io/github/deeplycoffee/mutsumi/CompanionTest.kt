@@ -2,6 +2,7 @@ package io.github.deeplycoffee.mutsumi
 
 import io.github.deeplycoffee.mutsumi.ui.greeting
 import io.github.deeplycoffee.mutsumi.ui.artId
+import io.github.deeplycoffee.mutsumi.ui.togglePainting
 import java.time.LocalDateTime
 import org.junit.Assert.*
 import org.junit.Test
@@ -26,16 +27,32 @@ class CompanionTest {
         assertEquals("墨提斯账本",display.copy(style = "Mortis·舞台").title)
         val paintings = (1..5).map { display.copy(cover = it).artId(12,morning) }.toSet()
         assertEquals(5,paintings.size)
-        assertEquals(paintings,(0L..4L).map { display.artId(12,morning.plusDays(it)) }.toSet())
+        val six = paintings + R.drawable.garden
+        assertEquals(six,(0L..5L).map { display.artId(12,morning.plusDays(it)) }.toSet())
         for (cover in 0..7) {
             val normal = display.copy(cover = cover)
-            val stage = normal.copy(style = "Mortis·舞台")
+            val stage = normal.copy(style = "Mortis·舞台",stageCover = 1)
             for (month in 1..12) {
                 assertNotEquals(R.drawable.mortis,normal.artId(month,morning))
                 assertEquals(R.drawable.mortis,stage.artId(month,morning))
                 assertNull(stage.copy(stageFolded = true).artId(month,morning))
             }
         }
+    }
+
+    @Test fun sixPicturesPerPersonaWithIndependentRotation() {
+        val stage = display.copy(style = "Mortis·舞台")
+        val images = setOf(R.drawable.mortis,R.drawable.stitch,R.drawable.encore,
+            R.drawable.cafe,R.drawable.lasttrain,R.drawable.rehearsal)
+        assertEquals(images,(0L..5L).map { stage.artId(12,morning.plusDays(it)) }.toSet())
+        assertEquals(images,(1..6).map { stage.copy(stageCover = it).artId(1,morning) }.toSet())
+        val picked = stage.copy(stageRotation = setOf("2","6"), dailyRotation = setOf("8"))
+        assertEquals(setOf(R.drawable.stitch,R.drawable.rehearsal),(1..12).map { picked.artId(it,morning) }.toSet())
+        assertNotEquals(picked.artId(12,morning),picked.artId(12,morning.plusHours(12)))
+        assertNotEquals(picked.artId(12,morning.plusHours(12)),picked.artId(12,morning.plusDays(1)))
+        assertEquals(R.drawable.garden,picked.copy(style = "雨音").artId(1,morning))
+        assertEquals(setOf("6"),picked.togglePainting(2).togglePainting(6).stageRotation)
+        assertEquals(stage.artId(12,morning.plusHours(11)),stage.artId(12,morning.plusHours(19)))
     }
 
     @Test fun privacyWinsOverWeatherBalanceAndSave() {

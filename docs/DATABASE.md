@@ -149,3 +149,5 @@ Room 仍为 v11。display 中新增主题、陪伴、插画细项、触觉、桌
 M15 打开连接时设置 SQLite 页缓存建议上限，低内存设备 8 MiB，其他设备 28 MiB，按需分配。只影响连接，Room 保持 v11，旧账无需转换。
 
 M15 界面复核后新增 display.stageFolded 布尔值，旧版折叠状态为初值。原 cover 0～6 仅控制日常和雨音，7 回退自动。主题标题只影响默认账本的显示，personal ID、数据库原名、账期、备份和收支归属不变。
+
+M15 第三轮继续使用 display 偏好文件。日常与雨音共用 cover，8 为小满，6 仍为折叠，7 仍为旧值回退。stageCover 独立，0 轮播、1～6 固定，stageFolded 保留。dailyRotation 和 stageRotation 分别存各自作品编号的字符串集合，缺失、空或全部无效均用该组全选。随已有偏好备份恢复，不改 Room 和账务数据。
