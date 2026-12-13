@@ -41,7 +41,7 @@ internal fun HomeLimits(model: BookModel, month: YearMonth) {
 }
 
 @Composable
-internal fun BudgetPage(model: BookModel, initial: YearMonth, close: () -> Unit) {
+internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, close: () -> Unit) {
     var date by rememberSaveable { mutableStateOf(if (initial == YearMonth.now()) LocalDate.now().toString() else initial.atDay(1).toString()) }
     val day = LocalDate.parse(date)
     val month = Span.month(day)
@@ -50,13 +50,10 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, close: () -> Unit)
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Plan?>(null) }
+    var adding by remember { mutableStateOf(false) }
     Column {
-        BookHeader("本月预算") {
-            FilledTonalButton({
-                val first = model.choices.firstOrNull { it.type == Group.EXPENSE && !it.archived }
-                editing = Plan(first?.id.orEmpty(), Cycle.MONTH, month.start.toString(), null)
-            }) { Text("添加限制") }
-            TextButton(close) { Text("返回") }
+        SubHeader(parent, "本月预算", close) {
+            FilledTonalButton({ adding = true }) { Text("添加限制") }
         }
         PeriodBar(month.label(), { n -> date = day.plusMonths(n).toString() }) {
             DateButton(day,month.label()) { date = it.toString() }
@@ -77,6 +74,7 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, close: () -> Unit)
                     error = runCatching { model.savePlans(changes) }.isFailure
                     saving = false
                     editing = null
+                    adding = false
                     copy = false
                 }
             }
@@ -130,7 +128,9 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, close: () -> Unit)
                 Statement(model,model.categoryName(limit.category) + " · " + limit.span.label() +
                     "\n限额 " + yuan(limit.cap,false) + " · " + balance(limit.left),data.details(limit)) { viewing = null }
             }
-            editing?.let { plan -> PlanEditor(model,day,plans,plan,saving,{ editing = null }) { save(listOf(it)) } }
+            if (adding || editing != null) {
+                PlanEditor(model, day, plans, editing, saving, { editing = null; adding = false }) { save(listOf(it)) }
+            }
             if (copy) CopyPlans(model,day,plans,saving,{ copy = false },::save)
         }
     }

@@ -84,7 +84,7 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
                     Spacer(Modifier.width(8.dp))
                     Text(model.categoryName(s.key), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Text(if (numbers || s.amount <= 0) yuan(s.amount,false) else
-                        "${(s.amount * 100.0 / sum).roundToInt()}%", style = MaterialTheme.typography.bodyMedium)
+                        "${report.percentages[i]}%", style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (slices.size > 4 && !numbers) TextButton({ expanded = !expanded }) { Text(if (expanded) "收起" else "全部 ${slices.size} 类") }

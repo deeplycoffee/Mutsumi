@@ -6,6 +6,18 @@ import java.time.temporal.ChronoUnit
 
 enum class Period { WEEK, MONTH, QUARTER, YEAR, CUSTOM }
 
+// Distribute leftover points by largest remainder. Ties retain the chart order.
+fun categoryPercentages(amounts: List<Long>): List<Int> {
+    val weights = amounts.map { it.coerceAtLeast(0).toBigInteger() }
+    val total = weights.sumOf { it }
+    if (total.signum() == 0) return List(amounts.size) { 0 }
+    val shares = weights.map { (it * 100.toBigInteger()).divideAndRemainder(total) }
+    val result = shares.map { it[0].toInt() }.toMutableList()
+    val remaining = 100 - result.sum()
+    shares.indices.sortedByDescending { shares[it][1] }.take(remaining).forEach { result[it]++ }
+    return result
+}
+
 data class Span(val start: LocalDate, val end: LocalDate = start) {
     init { require(start <= end) }
     val days get() = ChronoUnit.DAYS.between(start, end).toInt() + 1

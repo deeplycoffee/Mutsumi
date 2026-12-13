@@ -16,6 +16,13 @@ android {
         versionName = "0.2.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // Local performance builds can upgrade the test APK without bundling debug probes.
+    buildTypes.create("preview") {
+        initWith(buildTypes.getByName("release"))
+        signingConfig = signingConfigs.getByName("debug")
+        isMinifyEnabled = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+    }
     packaging.jniLibs.useLegacyPackaging = true
     buildFeatures { compose = true }
     sourceSets.getByName("androidTest").assets.srcDir("schemas")

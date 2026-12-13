@@ -37,7 +37,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
     var reviewing by rememberSaveable { mutableStateOf(false) }
     if (reviewing) {
         BackHandler { reviewing = false }
-        InboxPage(model, true) { reviewing = false }
+        InboxPage(model, true, "总览") { reviewing = false }
         return
     }
     val pending by remember { model.pending.catch { emit(0) } }.collectAsState(0)
@@ -46,7 +46,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
     var planning by rememberSaveable { mutableStateOf(false) }
     if (planning && !model.display.privateMode) {
         BackHandler { planning = false }
-        BudgetPage(model, YearMonth.parse(selected)) { planning = false }
+        BudgetPage(model, YearMonth.parse(selected), "总览") { planning = false }
         return
     }
     var detail by rememberSaveable { mutableStateOf<Detail?>(null) }

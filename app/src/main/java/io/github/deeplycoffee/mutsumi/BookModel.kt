@@ -276,6 +276,9 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         }
         val request = historyRequest
         val offset = if (append) historyRows?.size ?: 0 else 0
+        // The first page already covers every day. Writes invalidate the whole request.
+        val loadedDays = historyDays.takeIf { append }
+        val loadedCalendar = historyCalendarDays.takeIf { append }
         historyLoading = true
         viewModelScope.launch {
             try {
@@ -284,8 +287,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
                     database.withTransaction {
                         val dao = database.history()
                         val page = dao.page(filter, historyPageSize, offset)
-                        val days = dao.days(filter)
-                        val calendarDays = if (filter.selectedDate != null && filter.rangeStart == null) {
+                        val days = loadedDays ?: dao.days(filter)
+                        val calendarDays = loadedCalendar ?: if (filter.selectedDate != null && filter.rangeStart == null) {
                             dao.days(filter.copy(selectedDate = null))
                         } else days
                         Triple(page, days, calendarDays)

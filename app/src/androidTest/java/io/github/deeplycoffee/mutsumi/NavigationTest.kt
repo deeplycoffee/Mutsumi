@@ -155,6 +155,30 @@ class NavigationTest {
         }
     }
 
+    @Test fun tabSwitchResetsNestedPagesAndHistoryStartsWithCalendar() {
+        ActivityScenario.launch(MainActivity::class.java).use { screen ->
+            click("流水")
+            find("上一个月份")
+            find(java.time.LocalDate.now().withDayOfMonth(1).toString())
+            click("周历")
+            find("上一个星期")
+            screen.recreate()
+            find("上一个星期")
+            click("统计")
+            click("预算")
+            find("统计  ›")
+            click("设置")
+            click("权限管理")
+            find("设置  ›")
+            click("统计")
+            find("数字表")
+            click("设置")
+            find("隐私模式")
+            click("流水")
+            find("上一个月份")
+        }
+    }
+
     @Test fun historyCalendarFiltersAndSelectionSurviveRecreation() {
         ActivityScenario.launch(MainActivity::class.java).use { screen ->
             click("流水")

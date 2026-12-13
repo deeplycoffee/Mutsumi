@@ -35,7 +35,7 @@ internal fun Peek() {
 }
 
 @Composable
-internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Unit) {
+internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String, back: () -> Unit) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var undo by remember { mutableStateOf<Candidate?>(null) }
     var pending by rememberSaveable { mutableStateOf(initialPending) }
@@ -52,8 +52,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Un
     val front = rows.firstOrNull()?.takeIf { pending && !hidden && filter in listOf(0, 2) && it.quickAccount(model.choices) != null }
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { SubHeader(if (pending) "待确认" else "识别记录", back) }
+            SubHeader(parent, if (pending) "待确认" else "识别记录", back) {
                 TextButton({ pending = !pending; limit = 30; filter = 0 }) { Text(if (pending) "识别记录" else "待确认") }
             }
             if (pending) Row {
@@ -248,41 +247,5 @@ internal fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) 
                 TextButton({ close(null) }, enabled = !busy) { Text("返回") }
             }
         }
-    }
-}
-
-@Composable
-internal fun ExpensePicker(model: BookModel, current: String?, income: Boolean = false, choose: (String?) -> Unit) {
-    val group = if (income) Group.INCOME else Group.EXPENSE
-    val options = model.choices.filter { !it.archived && it.type == group }
-    var adding by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            HistoryPicker("分类", options.find { it.id == current }?.name ?: "未分类",
-                listOf("未分类" to null) + options.map { it.name to it.id }, choose)
-        }
-        TextButton({ adding = true }) { Text("＋ 新增") }
-    }
-    if (adding) {
-        var name by remember { mutableStateOf("") }
-        var busy by remember { mutableStateOf(false) }
-        var failed by remember { mutableStateOf(false) }
-        val scope = rememberCoroutineScope()
-        AlertDialog(onDismissRequest = { if (!busy) adding = false }, title = { Text("新增" + group.label) },
-            text = {
-                OutlinedTextField(name, { name = it.take(16); failed = false }, singleLine = true,
-                    label = { Text("分类名称") }, isError = failed,
-                    supportingText = { Text(if (failed) "未保存，请检查是否重名" else "保存到本机分类，取消核对仍保留") })
-            }, confirmButton = {
-                Button({
-                    busy = true
-                    val item = Choice(java.util.UUID.randomUUID().toString(), group, name.trim())
-                    scope.launch {
-                        failed = !model.storeChoice(item)
-                        if (!failed) { choose(item.id); adding = false }
-                        busy = false
-                    }
-                }, enabled = !busy && name.isNotBlank()) { Text("保存并选用") }
-            }, dismissButton = { TextButton({ adding = false }, enabled = !busy) { Text("取消") } })
     }
 }

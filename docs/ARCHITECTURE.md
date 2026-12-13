@@ -94,3 +94,9 @@ capture/BillFile 共用表头、编码、状态与订单校验。WechatSheet 作
 仍为 app → ledger。ledger/Spending 管理周期、净用额和时间进度。data/Insights 读取同一 Room 快照，选择生效规则，管理预算写入与复制。首页只取日分类小计，统计与预算页按需取交易和分录。data/Breakdown 为环图、日历、商家榜和明细提供同一组记录。
 
 ui/Reports 处理期间选择及明细，ReportCharts 使用 Compose Canvas 和数字表。BudgetPage 显示月、周、日使用情况，PlanEditor 复用已有选择器。移除旧快记面板中的第二套月预算编辑路径，无新依赖。
+
+## M10.1 · 导航与实测构建
+
+底栏切换时移除离开页的保存状态，快记与旋转仍保留。SubHeader 统一返回和来源，CategoryPicker 复用 storeChoice。流水按已加载页缓存分组，同一筛选追加时复用首批日汇总，写账或条件变化后重新查询。普通浏览靠近末尾预取下一页，多选保留手动边界。
+
+新增 :app:assemblePreview。继承 release，使用本地调试签名、R8 优化与默认 Android 规则，排除 src/debug 探针。供测试机覆盖安装，严禁作为正式发行签名。未增加依赖、权限或数据库版本。

@@ -95,7 +95,7 @@ internal fun Reports(model: BookModel) {
     val scroll = key(span) { rememberScrollState() }
     if (planning) {
         androidx.activity.compose.BackHandler { planning = false }
-        BudgetPage(model, YearMonth.from(if (LocalDate.now() in span) LocalDate.now() else span.start)) { planning = false }
+        BudgetPage(model, YearMonth.from(if (LocalDate.now() in span) LocalDate.now() else span.start), "统计") { planning = false }
         return
     }
     val previous = span.shift(period, -1)

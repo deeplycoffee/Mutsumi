@@ -24,27 +24,37 @@ private fun capOf(input: String): Long? = when {
 }
 
 @Composable
-internal fun PlanEditor(model: BookModel, day: LocalDate, plans: List<Plan>, initial: Plan, saving: Boolean,
+internal fun PlanEditor(model: BookModel, day: LocalDate, plans: List<Plan>, initial: Plan?, saving: Boolean,
                         close: () -> Unit, save: (Plan) -> Unit) {
-    var category by rememberSaveable { mutableStateOf(initial.category) }
-    var cycle by rememberSaveable { mutableStateOf(initial.cycle) }
-    var input by rememberSaveable { mutableStateOf(initial.cap?.let { BigDecimal.valueOf(it,2).toPlainString() }.orEmpty()) }
+    var category by rememberSaveable { mutableStateOf(initial?.category) }
+    var cycle by rememberSaveable { mutableStateOf(initial?.cycle ?: Cycle.MONTH) }
+    var input by rememberSaveable { mutableStateOf(initial?.cap?.let { BigDecimal.valueOf(it,2).toPlainString() }.orEmpty()) }
     var remove by remember { mutableStateOf(false) }
     val anchor = planKey(cycle,day)
     val existing = plans.forDay(day).find { it.category == category &&
         (it.cycle == cycle || (cycle in weekly && it.cycle in weekly)) }
     val cap = capOf(input)
     val available = model.choices.filter { it.type == Group.EXPENSE && !it.archived }
-    val valid = category.isEmpty() || available.any { it.id == category }
-    AlertDialog(onDismissRequest = close,title = { Text(if (remove) "确认移除限制？" else "预算限制") },
+    val valid = category != null && (category == "" || available.any { it.id == category })
+    AlertDialog(onDismissRequest = close,title = { Text(when {
+            remove -> "确认移除限制？"
+            initial == null -> "添加预算"
+            initial.category.isEmpty() && initial.cycle == Cycle.MONTH -> "月总预算"
+            else -> "调整预算"
+        }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (initial.cap == null && !remove) {
-                    HistoryPicker("范围",model.categoryName(category),
-                        listOf("全部支出" to "") + available.map { it.name to it.id }) { category = it.orEmpty() }
-                } else Text(model.categoryName(category))
-                if (!remove && (initial.cap == null || initial.cycle in weekly)) {
-                    HistoryPicker("周期",cycles.getValue(cycle),cycles.filterKeys { initial.cap == null || it in weekly }
+                if (initial == null && !remove) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            HistoryPicker("范围",category?.let(model::categoryName) ?: "请选择",
+                                listOf("全部支出" to "") + available.map { it.name to it.id }) { category = it.orEmpty() }
+                        }
+                        AddCategory(model,Group.EXPENSE) { category = it }
+                    }
+                } else Text(model.categoryName(category.orEmpty()))
+                if (!remove && (initial == null || initial.cycle in weekly)) {
+                    HistoryPicker("周期",cycles.getValue(cycle),cycles.filterKeys { initial == null || it in weekly }
                         .map { it.value to it.key.name }) { cycle = Cycle.valueOf(requireNotNull(it)) }
                 } else Text(cycles.getValue(cycle))
                 Text(when (cycle) {
@@ -57,15 +67,15 @@ internal fun PlanEditor(model: BookModel, day: LocalDate, plans: List<Plan>, ini
                     OutlinedTextField(input,{ if (it.length <= 14) input = it },singleLine = true,
                         label = { Text("限额（元）") },keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         isError = input.isNotEmpty() && cap == null)
-                    if (!valid) Text("分类已归档，只可移除")
+                    if (category != null && !valid) Text("分类已归档，只可移除")
                 }
             }
         }, confirmButton = {
-            TextButton({ save(Plan(category,cycle,anchor,if (remove) null else cap)) },
+            TextButton({ save(Plan(requireNotNull(category),cycle,anchor,if (remove) null else cap)) },
                 enabled = !saving && (remove || (valid && cap != null))) { Text(if (remove) "确认移除" else "保存") }
         },dismissButton = {
             Row {
-                if (!remove && existing != null) TextButton({ remove = true }) { Text("移除",color = MaterialTheme.colorScheme.error) }
+                if (!remove && initial != null && existing != null) TextButton({ remove = true }) { Text("移除",color = MaterialTheme.colorScheme.error) }
                 TextButton(close) { Text("取消") }
             }
         })

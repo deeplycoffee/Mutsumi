@@ -3,12 +3,9 @@ package io.github.deeplycoffee.mutsumi.ui
 import android.content.Intent
 import android.provider.Settings as SystemSettings
 import android.service.notification.NotificationListenerService
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,21 +47,14 @@ internal fun SectionLabel(title: String) {
 }
 
 @Composable
-internal fun SubHeader(title: String, back: () -> Unit) {
-    BackHandler(onBack = back)
-    Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-    }
-}
-
-@Composable
 internal fun Automation(model: BookModel, back: () -> Unit) {
     var records by rememberSaveable { mutableStateOf(false) }
     if (records) {
-        InboxPage(model, false) { records = false }
+        androidx.activity.compose.BackHandler { records = false }
+        InboxPage(model, false, "权限管理") { records = false }
         return
     }
+    androidx.activity.compose.BackHandler(onBack = back)
     val settings = model.capture
     val context = LocalContext.current
     val lifecycle = (context as MainActivity).lifecycle
@@ -103,7 +93,7 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
         onDispose { lifecycle.removeObserver(observer) }
     }
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        SubHeader("权限管理", back)
+        SubHeader("设置", "权限管理", back)
         Column(Modifier.padding(horizontal = Margin)) {
             SectionLabel("通知使用权 · " + if (granted) "已授权" else "未授权")
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {

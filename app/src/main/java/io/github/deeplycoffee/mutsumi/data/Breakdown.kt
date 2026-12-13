@@ -14,6 +14,7 @@ data class Breakdown(val span: Span, val rows: List<Line>) {
     val income = Segment("", incomes).amount
     val days = expenses.groupBy { it.date }.mapValues { Segment(it.key.toString(), it.value) }
     val categories = rank { it.groupId }
+    val percentages = categoryPercentages(categories.map { it.amount })
     val merchants = rank { it.shop ?: "" }.sortedBy { it.key.isEmpty() }
     fun comparison(previous: Breakdown): String {
         if (previous.expenses.isEmpty()) return "上期无记录"

@@ -78,10 +78,14 @@ internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
         entry.category != null -> "${title(entry.category)} · $account"
         else -> account + label
     }
-    val time = Instant.ofEpochMilli(entry.createdAt).atZone(ZoneId.of(entry.zoneId)).format(clock)
+    val time = remember(entry.createdAt, entry.zoneId) {
+        Instant.ofEpochMilli(entry.createdAt).atZone(ZoneId.of(entry.zoneId)).format(clock)
+    }
     val currency = if (entry.currency == "CNY") "¥" else entry.currency + " "
-    val amount = if (hidden) "••••" else if (feeOnly) "−" + currency + Money(entry.fee, entry.currency).decimal()
+    val amount = remember(entry, hidden, feeOnly) {
+        if (hidden) "••••" else if (feeOnly) "−" + currency + Money(entry.fee, entry.currency).decimal()
         else sign + currency + Money(entry.minor, entry.currency).decimal()
+    }
     val separate = amount.length > 11 || LocalDensity.current.fontScale > 1.3f
     val rowModifier = Modifier.fillMaxWidth().background(
         if (selected) colors.primaryContainer else Color.Transparent

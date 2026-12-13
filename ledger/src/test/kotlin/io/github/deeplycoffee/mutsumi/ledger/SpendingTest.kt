@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpendingTest {
+    @Test fun chartLabelsAddUpWithoutCountingRefunds() {
+        assertEquals(listOf(88,12), categoryPercentages(listOf(2800L,400L)))
+        assertEquals(listOf(34,33,33,0), categoryPercentages(listOf(1L,1L,1L,-100L)))
+        assertEquals(listOf(0,0), categoryPercentages(listOf(-10L,0L)))
+        assertEquals(listOf(50,50), categoryPercentages(listOf(Long.MAX_VALUE,Long.MAX_VALUE)))
+    }
+
     @Test fun calendarWindowsKeepWholePeriods() {
         val leap = LocalDate.parse("2024-02-29")
         assertEquals(29, Span.month(leap).days)

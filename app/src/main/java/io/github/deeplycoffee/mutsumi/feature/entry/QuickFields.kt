@@ -164,7 +164,7 @@ internal fun QuickFields(model: BookModel) {
                     keyboardOptions = KeyboardOptions(keyboardType = if (fee) KeyboardType.Decimal else KeyboardType.Text),
                     placeholder = { Text(if (fee) "留空表示免手续费" else "写下商家或用途") }
                 )
-                options.isEmpty() -> Text("请先到设置的账户与分类中新增或恢复。")
+                options.isEmpty() -> Text(if (target == Field.CATEGORY) "还没有可用分类" else "请先到设置的账户与分类中新增或恢复。")
                 else -> LazyColumn {
                     items(options, key = { it.id }) { item ->
                         TextButton(onClick = { choose(item) }, modifier = Modifier.fillMaxWidth()) { Text(item.name) }
@@ -173,6 +173,12 @@ internal fun QuickFields(model: BookModel) {
             }
         },
         confirmButton = {
+            if (target == Field.CATEGORY) {
+                io.github.deeplycoffee.mutsumi.ui.AddCategory(model,group) {
+                    model.updateDraft(d.copy(category = it))
+                    field = null
+                }
+            }
             if (options == null) TextButton(onClick = {
                 model.updateDraft(if (fee) d.copy(fee = value.trim()) else d.copy(note = value))
                 field = null

@@ -9,8 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.deeplycoffee.mutsumi.BookModel
 import io.github.deeplycoffee.mutsumi.data.Choice
@@ -29,9 +27,7 @@ internal fun Catalog(model: BookModel, back: () -> Unit) {
     val stream = remember(model) { model.balances.catch { balanceError = true } }
     val balances by stream.collectAsState(initial = null)
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回设置") }
-            Text("账户与分类", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        SubHeader("设置", "账户与分类", back) {
             TextButton(onClick = { editing = Choice(UUID.randomUUID().toString(), type, "") }) { Text("新增") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {

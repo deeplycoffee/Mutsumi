@@ -33,7 +33,7 @@ internal fun Settings(model: BookModel) {
     var inbox by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Boolean?>(null) }
     inbox?.let { pending ->
         androidx.activity.compose.BackHandler { inbox = null }
-        InboxPage(model, pending) { inbox = null }
+        InboxPage(model, pending, "设置") { inbox = null }
         return
     }
     val colors = MaterialTheme.colorScheme
