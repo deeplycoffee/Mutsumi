@@ -30,6 +30,7 @@ internal fun BatchActions(model: BookModel, rows: List<EntryRow>, cancel: () -> 
                 val first = rows.minOf { it.bookDate }
                 val last = rows.maxOf { it.bookDate }
                 Text(if (first == last) first else "$first 至 $last")
+                if (rows.any { it.peerId != null }) Text("跨币种转账的两端会一起删除或恢复。")
                 if (!active && !deleted) Text("请将已删除和正常流水分开选择")
                 if (active) OutlinedButton({ action = "删除" }, Modifier.fillMaxWidth()) { Text("批量删除") }
                 if (deleted) OutlinedButton({ action = "恢复" }, Modifier.fillMaxWidth()) { Text("批量恢复") }

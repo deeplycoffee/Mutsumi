@@ -100,6 +100,20 @@ internal fun QuickFields(model: BookModel) {
                 }
             }
         }
+        if (d.kind == Kind.TRANSFER) {
+            val source = model.selection.currency
+            val codes = io.github.deeplycoffee.mutsumi.data.currencies.keys
+            HistoryPicker("到账币种", d.targetCurrency ?: source, codes.map { it to it }) {
+                model.updateDraft(d.copy(targetCurrency = it?.takeUnless { code -> code == source },received = ""))
+            }
+            d.targetCurrency?.let { code ->
+                OutlinedTextField(d.received,{ if (it.length <= 22) model.updateDraft(d.copy(received = it)) },
+                    Modifier.fillMaxWidth(),singleLine = true,label = { Text("实际到账 · $code") },
+                    visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Text("上方填转出本金，手续费另扣 $source",style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         HorizontalDivider()
         Row {
             TextButton(onClick = {

@@ -108,3 +108,7 @@ ledger 的 BillingCalendar 计算账期、归属及月切换。BookModel 持有�
 ## M11.2 · 账本与币种
 
 BookScope 绑定账本 ID 和币种。BookModel 在切换时清理分页与日期汇总，BookRoot 按选择重建页面状态，旧明细和选中项不复用。移除只为判断就绪而订阅的最近二十笔查询，改用已有字典与账本目录判断。币种笔数只在打开选择器时读取。LedgerWriter 继续作为交易写入口，手工写入带选中范围，后台通知与文件对账保持个人 CNY。Books.kt 管理账本目录和作用范围，BookPicker.kt 负责两处入口的共用对话框。没有新增模块或库。
+
+## M11.3 账户与转账
+
+Choices.changes 在数据库压缩历史，Position 按 BillingCalendar 累计六期。BookModel 在 IO 上订阅，Catalog 展示，PositionCard 只管理选中点。HistoryDao 月历和分页共用筛选表达式。Ledger.plan 标记到账币种，LedgerWriter 按币种分配分录，无新增依赖。

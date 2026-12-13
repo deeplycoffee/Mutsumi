@@ -15,10 +15,11 @@ data class Request(
     val category: String? = null,
     val note: String = "",
     val date: java.time.LocalDate? = null,
-    val fee: Long = 0
+    val fee: Long = 0,
+    val received: Money? = null
 )
 
-data class Posting(val role: Role, val minor: Long, val account: String? = null)
+data class Posting(val role: Role, val minor: Long, val account: String? = null, val currency: String? = null)
 
 object Ledger {
     // The caller reads all three facts and commits the plan in one transaction.
@@ -38,6 +39,7 @@ object Ledger {
         require(request.category == null || request.kind == Kind.EXPENSE || request.kind == Kind.INCOME)
         require(request.note.length <= 160)
         require((request.kind == Kind.REFUND) == (request.originalId != null))
+        request.received?.let { require(request.kind == Kind.TRANSFER && it.currency != request.amount.currency) }
         val units = request.amount.minor
         val debit = Posting(Role.ACCOUNT, -units, request.account)
         val credit = Posting(Role.ACCOUNT, units, request.account)
@@ -49,7 +51,7 @@ object Ledger {
                 require(units <= Long.MAX_VALUE - request.fee)
                 buildList {
                     add(debit)
-                    add(Posting(Role.ACCOUNT, units, request.destination))
+                    add(Posting(Role.ACCOUNT, request.received?.minor ?: units, request.destination, request.received?.currency))
                     if (request.fee > 0) {
                         add(Posting(Role.ACCOUNT, -request.fee, request.account))
                         add(Posting(Role.EXPENSE, request.fee))

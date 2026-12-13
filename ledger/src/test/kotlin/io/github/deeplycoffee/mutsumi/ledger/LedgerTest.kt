@@ -7,6 +7,15 @@ class LedgerTest {
     private val coffee = Request("wx-1", Kind.EXPENSE, Money.parse("28"))
     private val refund = Request("return-1", Kind.REFUND, Money.parse("8"), originalId = "wx-1")
 
+    @Test fun exchangeUsesActualMinorUnits() {
+        val transfer = Request("fx",Kind.TRANSFER,Money.parse("7"),destination = "bank",
+            received = Money.parse("1.01","USD"))
+        assertEquals(listOf(Posting(Role.ACCOUNT,-700,"cash"), Posting(Role.ACCOUNT,101,"bank","USD")),
+            Ledger.plan(transfer))
+        assertThrows(IllegalArgumentException::class.java) { Ledger.plan(transfer.copy(received = transfer.amount)) }
+        assertThrows(IllegalArgumentException::class.java) { Ledger.plan(coffee.copy(received = transfer.received)) }
+    }
+
     @Test fun exactMinorUnits() {
         assertEquals(2800L, coffee.amount.minor)
         assertEquals("28.00", coffee.amount.decimal())

@@ -29,16 +29,21 @@ data class HistoryFilter(
 
 data class DayTotal(val date: String, val expense: Long, val income: Long, val count: Int)
 
+private const val HISTORY_WHERE = """
+    WHERE e.book=:book AND e.currency=:currency AND e.bookDate>=:start AND e.bookDate<:end
+    AND (:kind IS NULL OR e.kind=:kind)
+    AND (:account IS NULL OR (e.incoming=0 AND e.account=:account)
+        OR ((e.peerId IS NULL OR e.incoming=1) AND e.destination=:account))
+    AND (:category IS NULL OR COALESCE(e.category, (SELECT category FROM entry WHERE id=e.originalId))=:category)
+    AND (:text='' OR e.note LIKE '%' || :text || '%' ESCAPE '\')
+    AND (e.voided=0 OR (:showVoided=1 AND NOT EXISTS (SELECT 1 FROM decision WHERE entryId=e.id AND action='撤回入账')))
+"""
+
 @Dao
 interface HistoryDao {
     @Query("""
         SELECT * FROM entry e
-        WHERE e.book=:book AND e.currency=:currency AND e.bookDate>=:start AND e.bookDate<:end
-        AND (:kind IS NULL OR e.kind=:kind)
-        AND (:account IS NULL OR e.account=:account OR e.destination=:account)
-        AND (:category IS NULL OR COALESCE(e.category, (SELECT category FROM entry WHERE id=e.originalId))=:category)
-        AND (:text='' OR e.note LIKE '%' || :text || '%' ESCAPE '\')
-        AND (e.voided=0 OR (:showVoided=1 AND NOT EXISTS (SELECT 1 FROM decision WHERE entryId=e.id AND action='撤回入账')))
+        $HISTORY_WHERE
         ORDER BY e.bookDate DESC, e.createdAt DESC, e.id DESC LIMIT :limit OFFSET :offset
     """)
     suspend fun page(
@@ -52,12 +57,7 @@ interface HistoryDao {
             COALESCE(SUM(CASE WHEN e.voided=0 AND p.role='INCOME' THEN p.minor ELSE 0 END),0) AS income,
             COUNT(DISTINCT e.id) AS count
         FROM entry e LEFT JOIN posting p ON p.entryId=e.id
-        WHERE e.book=:book AND e.currency=:currency AND e.bookDate>=:start AND e.bookDate<:end
-        AND (:kind IS NULL OR e.kind=:kind)
-        AND (:account IS NULL OR e.account=:account OR e.destination=:account)
-        AND (:category IS NULL OR COALESCE(e.category, (SELECT category FROM entry WHERE id=e.originalId))=:category)
-        AND (:text='' OR e.note LIKE '%' || :text || '%' ESCAPE '\')
-        AND (e.voided=0 OR (:showVoided=1 AND NOT EXISTS (SELECT 1 FROM decision WHERE entryId=e.id AND action='撤回入账')))
+        $HISTORY_WHERE
         GROUP BY e.bookDate ORDER BY e.bookDate DESC
     """)
     suspend fun days(

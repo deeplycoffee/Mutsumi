@@ -29,6 +29,8 @@ class MigrationTest {
 
     @Test fun encryptedV8KeepsPlansInPersonalCny() = reconcile(8)
 
+    @Test fun encryptedV9KeepsEntriesWithoutExchangeLinks() = reconcile(9)
+
     private fun reconcile(version: Int) = runBlocking {
         System.loadLibrary("sqlcipher")
         val runner = InstrumentationRegistry.getInstrumentation()
@@ -69,6 +71,7 @@ class MigrationTest {
                 if (version == 8) db.execSQL("""INSERT INTO plan VALUES
                     ('food','MONTH','2026-12-01',12000),('','WORKDAY','2026-12-01',8000),
                     ('','REPEAT','2026-11-30',NULL),('','CALENDAR','2026-12-05',1)""")
+                if (version == 9) db.execSQL("INSERT INTO ledger_book VALUES('personal','个人账本',0)")
                 db.version = version
             }
             val upgraded = BookDatabase.open(context, name)

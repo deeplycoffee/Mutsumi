@@ -19,6 +19,7 @@ import io.github.deeplycoffee.mutsumi.ledger.BillingCalendar
 import java.time.YearMonth
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -190,10 +191,15 @@ class BookModel(application: Application) : AndroidViewModel(application) {
 
     var choices by mutableStateOf(defaults)
         private set
-    val balances = flow {
-        val db = withContext(Dispatchers.IO) { app.database }
-        emitAll(db.choices().balances(selection.book,selection.currency))
-    }
+    fun position() = flow {
+        val today = java.time.LocalDate.now()
+        val rule = calendar
+        val first = rule.monthOf(today).minusMonths(5)
+        val dao = app.database.choices()
+        val changes = dao.changes(selection.book,selection.currency,rule.start(first).toString(),today.toString())
+        emitAll(combine(changes,dao.observe()) { lines, items -> lines.position(first,rule,items) })
+    }.flowOn(Dispatchers.IO)
+
     var draft by mutableStateOf(Draft())
         private set
 
@@ -435,7 +441,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         val request = try {
             draft.request(money)
         } catch (_: IllegalArgumentException) {
-            error = "请检查手续费与金额，最多两位小数"
+            error = "请检查到账金额与手续费，最多两位小数"
             return
         }
         saving = true

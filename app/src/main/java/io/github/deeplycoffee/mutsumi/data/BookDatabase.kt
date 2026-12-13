@@ -23,10 +23,15 @@ data class EntryRow(
     @ColumnInfo(defaultValue = "''") val note: String = "",
     @ColumnInfo(defaultValue = "0") val fee: Long = 0,
     @ColumnInfo(defaultValue = "0") val dated: Boolean = false,
-    @ColumnInfo(defaultValue = "0") val voided: Boolean = false
+    @ColumnInfo(defaultValue = "0") val voided: Boolean = false,
+    val peerId: String? = null,
+    val peerCurrency: String? = null,
+    val peerMinor: Long? = null,
+    @ColumnInfo(defaultValue = "0") val incoming: Boolean = false
 ) {
     fun request() = Request(id, kind, Money(minor, currency), account, destination, originalId,
-        category, note, if (dated) java.time.LocalDate.parse(bookDate) else null, fee)
+        category, note, if (dated) java.time.LocalDate.parse(bookDate) else null, fee,
+        if (incoming) null else peerCurrency?.let { Money(requireNotNull(peerMinor), it) })
 }
 
 @Entity(
@@ -77,7 +82,7 @@ interface Entries {
 }
 
 @Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class, Candidate::class, MerchantRule::class,
-    Decision::class, EventLink::class, QuickTemplate::class, Plan::class, Book::class], version = 9, exportSchema = true)
+    Decision::class, EventLink::class, QuickTemplate::class, Plan::class, Book::class], version = 10, exportSchema = true)
 abstract class BookDatabase : RoomDatabase() {
     abstract fun books(): Books
     abstract fun insights(): Insights
@@ -94,7 +99,7 @@ abstract class BookDatabase : RoomDatabase() {
             return Room.databaseBuilder(context.applicationContext, BookDatabase::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(secret))
                 .addMigrations(upgradeToMonthly(context, name), upgradeToQuickEntry(context, name), upgradeToHistory(context, name), upgradeToInbox(context, name),
-                    upgradeToDecisions(context, name), upgradeToImports(context, name), upgradeToPlans(context, name), upgradeToBooks(context, name))
+                    upgradeToDecisions(context, name), upgradeToImports(context, name), upgradeToPlans(context, name), upgradeToBooks(context, name), upgradeToExchange(context, name))
                 .addCallback(object : Callback() {
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         seedChoices(db)

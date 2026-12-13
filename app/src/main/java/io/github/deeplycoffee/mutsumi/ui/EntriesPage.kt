@@ -66,7 +66,11 @@ internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
         Kind.INCOME -> "收入" to "+"
         Kind.REFUND -> "退款" to "+"
         Kind.REPAYMENT -> "还款" to ""
-        Kind.TRANSFER -> "转账" to ""
+        Kind.TRANSFER -> when {
+            entry.peerId == null -> "转账" to ""
+            entry.incoming -> "转入" to "+"
+            else -> "转出" to "−"
+        }
     }
     fun title(id: String) = choices.find { it.id == id }?.name ?: id
     val account = title(entry.account)
@@ -103,6 +107,10 @@ internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
                 val headline = if (!hidden && !transfer && !feeOnly && entry.note.isNotBlank()) entry.note else name
                 Text(if (entry.voided) "已撤销 · $headline" else headline,
                     textDecoration = if (entry.voided) TextDecoration.LineThrough else TextDecoration.None)
+                if (!hidden && !feeOnly && entry.peerCurrency != null && entry.peerMinor != null) {
+                    Text((if (entry.incoming) "转出 " else "到账 ") + entry.peerCurrency + " " +
+                        Money(entry.peerMinor,entry.peerCurrency).decimal(),style = MaterialTheme.typography.bodyMedium)
+                }
                 if (!hidden && !feeOnly && entry.fee > 0) {
                     Text("手续费 −" + currency + Money(entry.fee, entry.currency).decimal(),
                         style = MaterialTheme.typography.bodyMedium)

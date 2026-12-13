@@ -44,6 +44,12 @@ interface Choices {
         WHERE e.book=:book AND e.currency=:currency AND e.voided=0 AND p.role='ACCOUNT' GROUP BY p.account""")
     fun balances(book: String = "personal", currency: String = "CNY"): Flow<List<Balance>>
 
+    @Query("""SELECT p.account, MAX(e.bookDate,:start) AS day, SUM(p.minor) AS minor
+        FROM posting p JOIN entry e ON p.entryId=e.id
+        WHERE e.book=:book AND e.currency=:currency AND e.voided=0 AND p.role='ACCOUNT' AND e.bookDate<=:today
+        GROUP BY p.account, MAX(e.bookDate,:start)""")
+    fun changes(book: String, currency: String, start: String, today: String): Flow<List<AccountChange>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(choice: Choice)
 }

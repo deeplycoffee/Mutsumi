@@ -332,7 +332,7 @@ internal fun History(
     }
     restoreId?.let { id ->
         AlertDialog(onDismissRequest = { restoreId = null }, title = { Text("恢复这笔流水？") },
-            text = { Text("恢复后将重新计入余额与汇总，退款需先恢复原消费。") },
+            text = { Text(if (entries.any { it.id == id && it.peerId != null }) "跨币种转账的两端将一起恢复。" else "恢复后将重新计入余额与汇总，退款需先恢复原消费。") },
             confirmButton = { TextButton(onClick = {
                 restoreId = null
                 scope.launch {

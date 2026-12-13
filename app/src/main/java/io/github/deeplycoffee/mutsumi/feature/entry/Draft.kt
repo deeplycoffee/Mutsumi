@@ -13,7 +13,9 @@ data class Draft(
     val category: String? = null,
     val date: LocalDate = LocalDate.now(),
     val note: String = "",
-    val fee: String = ""
+    val fee: String = "",
+    val targetCurrency: String? = null,
+    val received: String = ""
 ) {
     fun sources(items: List<Choice>) = items.filter {
         !it.archived && it.type.account && (kind != Kind.REPAYMENT || it.type == Group.ACCOUNT)
@@ -25,7 +27,7 @@ data class Draft(
 
     fun select(next: Kind, items: List<Choice>): Draft {
         if (kind == next) return this
-        val draft = copy(kind = next, category = null, fee = "", target = null)
+        val draft = copy(kind = next, category = null, fee = "", target = null, targetCurrency = null, received = "")
         val sources = draft.sources(items)
         val from = draft.copy(account = sources.find { it.id == account }?.id ?: "cash")
         return if (next.movesFunds) from.copy(target = from.destinations(items).firstOrNull()?.id) else from
@@ -36,6 +38,6 @@ data class Draft(
         val cost = if (fee.isBlank() || fee.matches(Regex("0+([.]0{1,2})?"))) 0L else Money.parse(fee,money.currency).minor
         require(cost <= Long.MAX_VALUE - money.minor)
         return Request(UUID.randomUUID().toString(), kind, money, account, target,
-            category = category, note = note.trim(), date = date, fee = cost)
+            category = category, note = note.trim(), date = date, fee = cost, received = targetCurrency?.let { Money.parse(received,it) })
     }
 }

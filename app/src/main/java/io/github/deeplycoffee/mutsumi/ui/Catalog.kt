@@ -24,8 +24,8 @@ internal fun Catalog(model: BookModel, back: () -> Unit) {
     var editing by remember { mutableStateOf<Choice?>(null) }
     val items = model.choices.filter { it.type == type }
     var balanceError by remember { mutableStateOf(false) }
-    val stream = remember(model) { model.balances.catch { balanceError = true } }
-    val balances by stream.collectAsState(initial = null)
+    val stream = remember(model) { model.position().catch { balanceError = true } }
+    val position by stream.collectAsState(initial = null)
     Column {
         SubHeader("设置", "账户与分类", back) {
             TextButton(onClick = { editing = Choice(UUID.randomUUID().toString(), type, "") }) { Text("新增") }
@@ -38,18 +38,19 @@ internal fun Catalog(model: BookModel, back: () -> Unit) {
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer))
             }
         }
-        if (type.account) {
-            Text(if (balanceError) "余额读取失败，请返回后重试" else "余额按本账本 ${model.selection.currency} 流水估算，账户和分类名称全局共用", Modifier.padding(Margin),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
         LazyColumn {
+            if (type.account) item {
+                if (!model.display.privateMode) position?.let { PositionCard(it,model.selection.currency) }
+                Text(if (balanceError) "余额读取失败，请返回后重试" else "按已记流水估算，含归档账户。账户和分类名称全局共用。",
+                    Modifier.padding(Margin),style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             items(items, key = { it.id }) { item ->
                 Row(Modifier.fillMaxWidth().clickable { editing = item }.padding(Margin),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(item.name + if (item.archived) " · 已归档" else "", Modifier.weight(1f))
                     if (type.account) {
-                        val amount = balances?.let { data ->
-                            funds(data.find { it.account == item.id }?.minor ?: 0L, model.display.privateMode)
+                        val amount = position?.let { data ->
+                            funds(data.balances[item.id] ?: 0L, model.display.privateMode)
                         }
                         MoneyText(amount ?: "—", false, Modifier.widthIn(max = 192.dp))
                     }

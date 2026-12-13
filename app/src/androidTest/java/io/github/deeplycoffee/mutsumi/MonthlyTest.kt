@@ -33,6 +33,55 @@ class MonthlyTest {
         ZonedDateTime.parse("${date}T12:00:00+08:00[Asia/Hong_Kong]")
     }
 
+    @Test fun actualReceiptsArePairedAndOnlyFeeIsSpent() = fixture { db ->
+        val source = LedgerWriter(db,BookScope())
+        val target = LedgerWriter(db,BookScope(currency = "HKD"))
+        val request = Request("exchange",Kind.TRANSFER,Money.parse("100"),destination = "bank",
+            date = dec.atDay(10), fee = 200, received = Money.parse("108","HKD"))
+        assertTrue(source.save(request))
+        assertFalse(source.save(request))
+        assertTrue(runCatching { source.save(request.copy(received = Money.parse("109","HKD"))) }.isFailure)
+        val other = db.overview(dec,currency = "HKD").first()
+        assertEquals(0L,other.totals.income)
+        assertEquals(0L,other.totals.expense)
+        val credit = other.latest.single()
+        assertEquals(request.id,credit.peerId)
+        assertTrue(credit.incoming)
+        assertEquals(200L,db.overview(dec).first().totals.expense)
+        assertEquals(-10200L,db.entries().balance("cash","CNY"))
+        assertEquals(10800L,db.entries().balance("bank","HKD"))
+        val filter = HistoryFilter(month = dec.toString(), account = "bank")
+        assertTrue(db.history().days(filter).isEmpty())
+        assertTrue(db.history().page(filter).isEmpty())
+        val hk = filter.copy(scope = BookScope(currency = "HKD"))
+        assertEquals(credit, db.history().page(hk).single())
+        assertTrue(db.history().days(hk.copy(account = "cash")).isEmpty())
+        assertTrue(target.void(listOf(credit.id)))
+        assertEquals(0L,db.entries().balance("cash","CNY"))
+        assertEquals(0L,db.entries().balance("bank","HKD"))
+        assertTrue(source.restore(listOf(request.id)))
+        assertEquals(10800L,db.entries().balance("bank","HKD"))
+        source.save(Request("fx-conflict",Kind.INCOME,Money.parse("1")))
+        assertTrue(runCatching { source.save(request.copy(id = "conflict")) }.isFailure)
+        assertNull(db.entries().find("conflict"))
+    }
+
+    @Test fun cardPaymentDoesNotChangeNetPosition() = fixture { db ->
+        val writer = LedgerWriter(db)
+        writer.save(Request("pay",Kind.INCOME,Money.parse("1000"),date = dec.minusMonths(8).atDay(1)))
+        writer.save(Request("dinner",Kind.EXPENSE,Money.parse("80"),"credit",date = dec.atDay(24)))
+        writer.save(Request("repay",Kind.REPAYMENT,Money.parse("30"),"cash","credit",date = dec.atDay(25)))
+        val calendar = BillingCalendar(25)
+        val first = dec.minusMonths(5)
+        val data = db.choices().changes("personal","CNY",calendar.start(first).toString(),"2026-12-31")
+            .first().position(first,calendar,defaults)
+        assertEquals(97000L,data.assets)
+        assertEquals(5000L,data.owed)
+        assertEquals(92000L,data.net)
+        assertEquals(92000L,data.trend[dec.minusMonths(1)])
+        assertEquals(100000L,data.trend[first])
+    }
+
     @Test fun separateBooksAndCurrenciesNeverShareTotalsOrActions() = fixture { db ->
         db.books().insert(Book("trip","旅行"))
         val scopes = listOf(BookScope(), BookScope("trip","HKD"), BookScope("trip","CNY"))

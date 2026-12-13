@@ -22,7 +22,9 @@ class LedgerWriter(
         val entries = db.entries()
         val existing = entries.find(request.id)
         val original = request.originalId?.let { entries.find(it) }
-        require(existing == null || owns(existing))
+        require(existing == null || owns(existing) && !existing.incoming)
+        val received = request.received
+        if (received != null) require(received.currency in currencies && request.amount.currency in currencies)
         require(original == null || owns(original))
         val lines = Ledger.plan(
             request,
@@ -36,14 +38,21 @@ class LedgerWriter(
             db.choices().validate(request)
         }
         val now = clock()
-        entries.insert(EntryRow(
+        val row = EntryRow(
             request.id, request.kind, request.amount.minor, request.amount.currency,
             request.account, request.destination, request.originalId,
             now.toInstant().toEpochMilli(), now.zone.id, (request.date ?: now.toLocalDate()).toString(),
-            book = book, category = request.category, note = request.note, fee = request.fee, dated = request.date != null
-        ))
+            book = book, category = request.category, note = request.note, fee = request.fee, dated = request.date != null,
+            peerId = received?.let { "fx-${request.id}" }, peerCurrency = received?.currency, peerMinor = received?.minor
+        )
+        entries.insert(row)
+        if (received != null) {
+            entries.insert(row.copy(id = requireNotNull(row.peerId), currency = received.currency, minor = received.minor,
+                peerId = row.id, peerCurrency = row.currency, peerMinor = row.minor, fee = 0, incoming = true))
+        }
         entries.insert(lines.mapIndexed { index, line ->
-            PostingRow(request.id, index, line.role, line.account, line.minor)
+            val id = if (line.currency == null) row.id else requireNotNull(row.peerId)
+            PostingRow(id, index, line.role, line.account, line.minor)
         })
         true
     }
@@ -120,7 +129,13 @@ class LedgerWriter(
                 }
             }
 
-            entries.update(rows.map { it.copy(voided = voided) })
+            val linked = rows.mapNotNull { it.peerId }.chunked(400).flatMap { entries.findAll(it) }.associateBy { it.id }
+            for (row in rows) {
+                val peer = linked[row.peerId ?: continue] ?: return@withTransaction false
+                if (peer.peerId != row.id || peer.book != row.book || peer.currency != row.peerCurrency ||
+                    peer.voided != expected || peer.incoming == row.incoming) return@withTransaction false
+            }
+            entries.update((rows + linked.values).distinctBy { it.id }.map { it.copy(voided = voided) })
             true
         }
 }

@@ -128,3 +128,13 @@ internal fun upgradeToBooks(context: Context, name: String) = object : Migration
         db.execSQL("DROP TABLE old_plan")
     }
 }
+
+internal fun upgradeToExchange(context: Context, name: String) = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        if (db.version == 9) snapshot(context, name, 9)
+        db.execSQL("ALTER TABLE entry ADD COLUMN peerId TEXT")
+        db.execSQL("ALTER TABLE entry ADD COLUMN peerCurrency TEXT")
+        db.execSQL("ALTER TABLE entry ADD COLUMN peerMinor INTEGER")
+        db.execSQL("ALTER TABLE entry ADD COLUMN incoming INTEGER NOT NULL DEFAULT 0")
+    }
+}
