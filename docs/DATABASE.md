@@ -1,4 +1,4 @@
-# 数据契约 · Room v6 与后续设计
+# 数据契约 · Room v9 与后续设计
 
 以[需求](小睦账本-产品与开发需求.md)第 3～5 节为业务依据。下表为最终逻辑模型，实际首版子集如下。
 
@@ -111,3 +111,9 @@ REPEAT 取不晚于当周周一的最新版本，WEEK 仅覆盖指定周，空 c
 ## M11.1 · 账期偏好
 
 沿用 Room v8。个人账本在本机 display 偏好中保存 payday 整数 1～31，缺省 1。调整时不写 entry、posting、budget 或 plan，不自动生成工资。月度查询按本地记账日重新分组。budget.month 仍为起始月 YYYY-MM，月与日额度的 plan.anchor 仍为起始月 01 日，周规则用周一，调休日用真实日期。切回 1 日恢复自然月视图。M11.2 引入多账本时把偏好归 personal，M12 随备份往返。
+
+## Room v9 · M11.2
+
+v8 升级前建立加密快照。新增 ledger_book，id 稳定，名称唯一，archived 仅隐藏账本，不删除记录。默认 personal 不可归档。plan 主键扩为 book、currency、category、cycle、anchor，旧行全部迁入 personal/CNY，保留 NULL 停用与显式 0。原 entry、posting、budget 不改写。
+
+按账本及币种过滤金额；分录币种由所属交易确定，当前一笔交易仍只有一个币种。账户和分类字典共用，余额分开。原 payday 与 recentAccount 保留给个人账本与个人 CNY。发薪日按账本存储，最近账户按账本与币种存储。选中范围与最近币种为本机偏好。M12 需同步备份账本目录、归档状态、规则及账期。

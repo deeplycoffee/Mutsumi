@@ -33,7 +33,7 @@ data class Draft(
 
     fun request(money: Money): Request {
         require(fee.length <= 22)
-        val cost = if (fee.isBlank() || fee.matches(Regex("0+([.]0{1,2})?"))) 0L else Money.parse(fee).minor
+        val cost = if (fee.isBlank() || fee.matches(Regex("0+([.]0{1,2})?"))) 0L else Money.parse(fee,money.currency).minor
         require(cost <= Long.MAX_VALUE - money.minor)
         return Request(UUID.randomUUID().toString(), kind, money, account, target,
             category = category, note = note.trim(), date = date, fee = cost)

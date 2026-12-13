@@ -113,3 +113,18 @@ internal fun upgradeToPlans(context: Context, name: String) = object : Migration
             anchor TEXT NOT NULL, cap INTEGER, PRIMARY KEY(category,cycle,anchor))""")
     }
 }
+
+internal fun upgradeToBooks(context: Context, name: String) = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        if (db.version == 8) snapshot(context, name, 8)
+        db.execSQL("CREATE TABLE ledger_book(id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, archived INTEGER NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX index_ledger_book_name ON ledger_book(name)")
+        seedBooks(db)
+        db.execSQL("ALTER TABLE plan RENAME TO old_plan")
+        db.execSQL("""CREATE TABLE plan(category TEXT NOT NULL, cycle TEXT NOT NULL,
+            anchor TEXT NOT NULL, cap INTEGER, book TEXT NOT NULL, currency TEXT NOT NULL,
+            PRIMARY KEY(book,currency,category,cycle,anchor))""")
+        db.execSQL("INSERT INTO plan SELECT category,cycle,anchor,cap,'personal','CNY' FROM old_plan")
+        db.execSQL("DROP TABLE old_plan")
+    }
+}

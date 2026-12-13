@@ -25,15 +25,22 @@ internal enum class Detail(val title: String, val role: String?) {
     All("当月流水", null), Expense("净支出", "EXPENSE"), Income("收入", "INCOME")
 }
 
-internal fun yuan(minor: Long, hidden: Boolean): String {
+internal val LocalSymbol = staticCompositionLocalOf { "¥" }
+
+@Composable
+internal fun funds(minor: Long, hidden: Boolean) = yuan(minor, hidden, LocalSymbol.current)
+
+internal fun yuan(minor: Long, hidden: Boolean, symbol: String = "¥"): String {
     if (hidden) return "••••"
     val value = BigDecimal.valueOf(minor, 2)
     val sign = if (minor < 0) "−" else ""
-    return sign + "¥" + String.format(Locale.US, "%,.2f", value.abs())
+    return sign + symbol + String.format(Locale.US, "%,.2f", value.abs())
 }
 
 @Composable
 internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    if (picking) BookPicker(model) { picking = false }
     var reviewing by rememberSaveable { mutableStateOf(false) }
     if (reviewing) {
         BackHandler { reviewing = false }
@@ -71,6 +78,8 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
             if (filter == null) {
                 item {
                     MonthCover(month, data?.totals, display, calendar.span(month).takeIf { calendar.payday != 1 }?.label(),
+                        bookName = if (display.privateMode) "账本" else model.bookName,
+                        currency = model.selection.currency, choose = { if (!display.privateMode) picking = true },
                         change = { selected = it.toString() },
                         privacy = { model.changeDisplay(display.copy(privateMode = !display.privateMode)) },
                         open = { detail = it })
@@ -92,7 +101,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                 data == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 else -> {
                     if (filter == null) item {
-                        if (month == current) InstantDeck(model, live, Modifier.padding(horizontal = Margin).padding(top = 12.dp))
+                        if (model.selection.personalCny && month == current) InstantDeck(model, live, Modifier.padding(horizontal = Margin).padding(top = 12.dp))
                         BudgetMeter(data.totals, display.privateMode) {
                             planning = !display.privateMode
                         }
@@ -100,7 +109,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                            if (pending > 0) TextButton(onClick = { reviewing = true }) { Text("待确认 $pending 项") }
+                            if (model.selection.personalCny && pending > 0) TextButton(onClick = { reviewing = true }) { Text("待确认 $pending 项") }
                             TextButton(onClick = { detail = Detail.All }) { Text("查看本月  ›") }
                         }
                     }
@@ -123,7 +132,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
 private fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, edit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val remaining = totals.remaining
-    val amount = yuan(remaining ?: totals.surplus, hidden)
+    val amount = funds(remaining ?: totals.surplus, hidden)
     val over = !hidden && remaining != null && remaining < 0
     val tint = if (over) colors.error else colors.primary
     Column(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 12.dp)) {
@@ -143,7 +152,7 @@ private fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, edit: () -> Unit
                 Box(Modifier.fillMaxHeight().fillMaxWidth(totals.fraction ?: 0f).background(tint, CircleShape))
             }
             Spacer(Modifier.height(6.dp))
-            Text(if (limit == 0L) "零额度 · 预算 ¥0.00" else "已用 ${totals.usedPercent}%   /   预算 ${yuan(limit, false)}",
+            Text(if (limit == 0L) "零额度 · 预算 ${funds(0,false)}" else "已用 ${totals.usedPercent}%   /   预算 ${funds(limit, false)}",
                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
     }

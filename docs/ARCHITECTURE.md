@@ -104,3 +104,7 @@ ui/Reports 处理期间选择及明细，ReportCharts 使用 Compose Canvas 和�
 ## M11.1 · 月度边界
 
 ledger 的 BillingCalendar 计算账期、归属及月切换。BookModel 持有本机偏好。Months 与 History 用左闭右开查询，Insights 用含两端的 Span。近六期趋势先以 SQL 按日期合计，再按同一账期分组，避免加载半年流水。预算按起始月取键，日历与复制使用相同算法。沿用两模块、原依赖和事务入口。
+
+## M11.2 · 账本与币种
+
+BookScope 绑定账本 ID 和币种。BookModel 在切换时清理分页与日期汇总，BookRoot 按选择重建页面状态，旧明细和选中项不复用。移除只为判断就绪而订阅的最近二十笔查询，改用已有字典与账本目录判断。币种笔数只在打开选择器时读取。LedgerWriter 继续作为交易写入口，手工写入带选中范围，后台通知与文件对账保持个人 CNY。Books.kt 管理账本目录和作用范围，BookPicker.kt 负责两处入口的共用对话框。没有新增模块或库。

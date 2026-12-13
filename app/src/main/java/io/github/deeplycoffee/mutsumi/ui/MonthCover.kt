@@ -24,11 +24,12 @@ import java.time.YearMonth
 @Composable
 internal fun MonthCover(
     month: YearMonth, totals: MonthlyTotals?, display: Display, range: String?,
+    bookName: String, currency: String, choose: () -> Unit,
     change: (YearMonth) -> Unit, privacy: () -> Unit, open: (Detail) -> Unit
 ) {
     val hidden = display.privateMode
-    val expense = totals?.let { yuan(it.expense, hidden) } ?: "—"
-    val income = totals?.let { yuan(it.income, hidden) } ?: "—"
+    val expense = totals?.let { funds(it.expense, hidden) } ?: "—"
+    val income = totals?.let { funds(it.income, hidden) } ?: "—"
     fun shift(delta: Long) {
         val target = month.plusMonths(delta)
         if (target.year in 1..9998) change(target)
@@ -50,14 +51,17 @@ internal fun MonthCover(
             ) { _, dx -> travel += dx }
         }.padding(horizontal = Margin, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("小睦账本", Modifier.weight(1f), color = Color.White, letterSpacing = 1.sp,
-                    style = MaterialTheme.typography.headlineMedium)
+                Column(Modifier.weight(1f).clickable(onClick = choose)) {
+                    Text("小睦账本", color = Color.White, letterSpacing = 1.sp, style = MaterialTheme.typography.headlineMedium)
+                    Text("$bookName · $currency  ▾", color = Color.White, style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
                 IconButton(onClick = privacy, modifier = Modifier.background(CoverInk.copy(alpha = .76f), CircleShape)) {
                     Icon(painterResource(if (hidden) R.drawable.ic_hidden else R.drawable.ic_eye),
                         if (hidden) "显示金额" else "隐藏金额", tint = Color.White)
                 }
             }
-            Box(Modifier.size(42.dp, 2.dp).background(Amber))
+            Box(Modifier.padding(top = 4.dp).size(42.dp, 2.dp).background(Amber))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { shift(-1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) {
                     Text("‹", color = Color.White, fontSize = 24.sp)

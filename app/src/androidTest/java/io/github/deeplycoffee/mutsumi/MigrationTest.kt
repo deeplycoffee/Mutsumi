@@ -27,6 +27,8 @@ class MigrationTest {
 
     @Test fun encryptedV7KeepsMonthlyBudget() = reconcile(7)
 
+    @Test fun encryptedV8KeepsPlansInPersonalCny() = reconcile(8)
+
     private fun reconcile(version: Int) = runBlocking {
         System.loadLibrary("sqlcipher")
         val runner = InstrumentationRegistry.getInstrumentation()
@@ -64,6 +66,9 @@ class MigrationTest {
                 }
                 if (version == 6) db.execSQL("INSERT INTO candidate(id,source,time,zone,received,minor,version,state,visible,orderId) " +
                     "VALUES('imported','WeChat',1,'UTC',1,2800,3,'待确认',1,'known')")
+                if (version == 8) db.execSQL("""INSERT INTO plan VALUES
+                    ('food','MONTH','2026-12-01',12000),('','WORKDAY','2026-12-01',8000),
+                    ('','REPEAT','2026-11-30',NULL),('','CALENDAR','2026-12-05',1)""")
                 db.version = version
             }
             val upgraded = BookDatabase.open(context, name)
@@ -77,8 +82,7 @@ class MigrationTest {
                 if (version == 4) assertTrue(upgraded.entries().find("void")!!.voided)
                 assertEquals(false, upgraded.entries().find("old")!!.voided)
                 val history = HistoryFilter(month = "2026-12")
-                assertEquals(2800L, upgraded.history().days(history.start, history.end, history.kind,
-                    history.account, history.category, history.text, history.showVoided).sumOf { it.expense })
+                assertEquals(2800L, upgraded.history().days(history).sumOf { it.expense })
                 if (version == 5) {
                     assertEquals("old", upgraded.inbox().find("paid")!!.entryId)
                     assertEquals("已忽略", upgraded.inbox().find("skip")!!.state)
@@ -89,6 +93,14 @@ class MigrationTest {
                     assertNull(item.batch)
                     assertFalse(item.income)
                     assertEquals(1, upgraded.inbox().count().first())
+                }
+                if (version == 8) {
+                    val plans = upgraded.insights().plans()
+                    assertEquals(4,plans.size)
+                    assertTrue(plans.all { it.book == "personal" && it.currency == "CNY" })
+                    assertEquals(12000L,plans.single { it.category == "food" }.cap)
+                    assertTrue(upgraded.insights().plans("personal","HKD").isEmpty())
+                    assertTrue(upgraded.books().active("personal"))
                 }
                 assertFalse(LedgerWriter(upgraded).save(original))
             } finally {

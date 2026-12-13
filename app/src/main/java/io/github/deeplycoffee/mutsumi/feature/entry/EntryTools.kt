@@ -83,16 +83,16 @@ internal fun EntryTools(model: BookModel, close: () -> Unit) {
                         Text("${draft.date} · ${modes[draft.kind]} · $account · $label", style = MaterialTheme.typography.bodyMedium)
                         if (draft.note.isNotBlank() && draft.note != text) Text(draft.note, maxLines = 2)
                         val single = input.amounts.singleOrNull()
-                        if (single != null) Text("¥ $single", style = AmountStyle, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        if (single != null) Text("${model.selection.symbol} $single", style = AmountStyle, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         input.warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         input.amounts.take(8).ifEmpty { listOf("") }.forEach { value ->
                             Button({ model.applyInput(draft.copy(category = category), value); close() },
-                                Modifier.fillMaxWidth()) { Text(if (value.isEmpty()) "去手动补全" else if (single != null) "填入草稿" else "¥$value  ·  填入草稿") }
+                                Modifier.fillMaxWidth()) { Text(if (value.isEmpty()) "去手动补全" else if (single != null) "填入草稿" else "${model.selection.symbol}$value  ·  填入草稿") }
                         }
                     }
                 }
             }
-            Templates(model, close)
+            if (model.selection.personalCny) Templates(model, close)
             model.shared?.bill?.let { BillImport(model, it) }
             Spacer(Modifier.height(12.dp))
         }

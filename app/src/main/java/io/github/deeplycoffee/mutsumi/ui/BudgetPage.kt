@@ -22,7 +22,8 @@ import kotlinx.coroutines.launch
 internal val cycles = mapOf(Cycle.MONTH to "每月", Cycle.WORKDAY to "工作日每天",
     Cycle.WEEKEND to "周末每天", Cycle.WEEK to "仅本周", Cycle.REPEAT to "从本周起每周")
 
-private fun balance(left: Long) = if (left < 0) "超出 " + yuan(-left,false) else "余 " + yuan(left,false)
+@Composable
+private fun balance(left: Long) = if (left < 0) "超出 " + funds(-left,false) else "余 " + funds(left,false)
 
 @Composable
 internal fun HomeLimits(model: BookModel, month: YearMonth) {
@@ -94,7 +95,7 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                 var menu by remember { mutableStateOf(false) }
                 if (total != null) {
                     Pace(data,total) { viewing = total }
-                    TextButton({ editLimit(total) }) { Text("月上限 ${yuan(total.cap,false)}  ·  调整") }
+                    TextButton({ editLimit(total) }) { Text("月上限 ${funds(total.cap,false)}  ·  调整") }
                 } else {
                     BudgetIntro { editing = Plan("", Cycle.MONTH, calendar.anchor(Cycle.MONTH,day), null) }
                 }
@@ -116,10 +117,10 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                 }
                 val active = remember(plans,day,calendar) { plans.forDay(day,calendar) }
                 val categories = limits.filter { it.cycle == Cycle.MONTH && it.category.isNotEmpty() }
-                BudgetOption("01", "按分类", if (categories.isEmpty()) "例如，餐饮每月 1,000 元" else "添加一个分类") { adding = Cycle.MONTH }
+                BudgetOption("01", "按分类", if (categories.isEmpty()) "例如，餐饮每月 ${model.selection.symbol}1,000" else "添加一个分类") { adding = Cycle.MONTH }
                 categories.forEach { limit -> Meter(model,limit,{ viewing = limit }) { editLimit(limit) } }
                 val weeks = limits.filter { it.span.days == 7 }
-                BudgetOption("02", "按周", if (weeks.isEmpty()) "例如，游戏每周 120 元" else week.label()) { adding = Cycle.REPEAT }
+                BudgetOption("02", "按周", if (weeks.isEmpty()) "例如，游戏每周 ${model.selection.symbol}120" else week.label()) { adding = Cycle.REPEAT }
                 weeks.forEach { limit ->
                     Meter(model,limit,{ viewing = limit }) { editLimit(limit) }
                     WeekBars(data,limit,day) { selected ->
@@ -128,17 +129,17 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                     }
                 }
                 val daily = active.filter { it.cycle == Cycle.WORKDAY || it.cycle == Cycle.WEEKEND }
-                BudgetOption("03", "工作日与周末", if (daily.isEmpty()) "例如，平日 80 元，周末 150 元" else "$date · " + if (work) "工作日" else "休息日") { adding = Cycle.WORKDAY }
+                BudgetOption("03", "工作日与周末", if (daily.isEmpty()) "例如，平日 ${model.selection.symbol}80，周末 ${model.selection.symbol}150" else "$date · " + if (work) "工作日" else "休息日") { adding = Cycle.WORKDAY }
                 limits.filter { it.span.days == 1 }.forEach { limit -> Meter(model,limit,{ viewing = limit }) { editLimit(limit) } }
                 daily.filter { it.cycle == if (work) Cycle.WEEKEND else Cycle.WORKDAY }.forEach { other ->
-                    TextButton({ editing = other }) { Text("${model.categoryName(other.category)} · ${cycles[other.cycle]} ${yuan(other.cap!!,false)}  ›") }
+                    TextButton({ editing = other }) { Text("${model.categoryName(other.category)} · ${cycles[other.cycle]} ${funds(other.cap!!,false)}  ›") }
                 }
                 Spacer(Modifier.height(12.dp))
             }
             single?.let { (title, rows) -> Statement(model,title,rows) { single = null } }
             viewing?.let { limit ->
                 Statement(model,model.categoryName(limit.category) + " · " + limit.span.label() +
-                    "\n限额 " + yuan(limit.cap,false) + " · " + balance(limit.left),data.details(limit)) { viewing = null }
+                    "\n限额 " + funds(limit.cap,false) + " · " + balance(limit.left),data.details(limit)) { viewing = null }
             }
             if (adding != null || editing != null) {
                 PlanEditor(model, day, plans, editing, adding, saving, { editing = null; adding = null }, ::save)
@@ -162,8 +163,8 @@ private fun Meter(model: BookModel, limit: Allowance, inspect: () -> Unit, edit:
             Box(Modifier.fillMaxWidth().height(8.dp).background(colors.surfaceContainer,CircleShape)) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(limit.fraction).background(tint,CircleShape))
             }
-            Text((if (limit.used < 0) "净退款 " else "已用 ") + yuan(kotlin.math.abs(limit.used),false) +
-                " / " + yuan(limit.cap,false) + "  ·  " + balance(limit.left) + "  ›",
+            Text((if (limit.used < 0) "净退款 " else "已用 ") + funds(kotlin.math.abs(limit.used),false) +
+                " / " + funds(limit.cap,false) + "  ·  " + balance(limit.left) + "  ›",
                 Modifier.padding(top = 6.dp),style = MaterialTheme.typography.labelMedium,color = tint)
         }
     }
@@ -174,7 +175,7 @@ private fun Pace(data: Snapshot, total: Allowance, inspect: () -> Unit) {
     val points = remember(data,total) { data.spend.pace(total.span,LocalDate.now()) }
     Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(CoverInk,Peacock)),MaterialTheme.shapes.extraLarge)
         .clickable(onClick = inspect).padding(18.dp)) {
-        Text("本月预算 · " + if (total.used < 0) "净退款 ${yuan(-total.used,false)}" else "已用 ${yuan(total.used,false)}",
+        Text("本月预算 · " + if (total.used < 0) "净退款 ${funds(-total.used,false)}" else "已用 ${funds(total.used,false)}",
             style = MaterialTheme.typography.bodyMedium,color = Color.White)
         Text(balance(total.left),style = AmountStyle.copy(fontSize = 27.sp),color = Color.White)
         Canvas(Modifier.fillMaxWidth().height(104.dp).padding(vertical = 10.dp)) {
@@ -231,7 +232,7 @@ private fun WeekBars(data: Snapshot, limit: Allowance, day: LocalDate, pick: (Lo
         }
         TextButton({ pick(days[index]) },Modifier.fillMaxWidth()) {
             Text("${days[index]}   " + (if (values[index] < 0) "净退款 " else "净支出 ") +
-                yuan(kotlin.math.abs(values[index]),false) + "  ›")
+                funds(kotlin.math.abs(values[index]),false) + "  ›")
         }
     }
 }

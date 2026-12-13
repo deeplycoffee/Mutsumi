@@ -119,7 +119,7 @@ internal fun QuickFields(model: BookModel) {
                 })
             }
             if (d.kind.movesFunds) TextButton(onClick = { field = Field.FEE }, modifier = Modifier.weight(1f)) {
-                Text(if (d.fee.isBlank() || hidden) "手续费" else "费 ¥${d.fee}")
+                Text(if (d.fee.isBlank() || hidden) "手续费" else "费 ${model.selection.symbol}${d.fee}")
             }
             TextButton(onClick = { field = Field.NOTE }, modifier = Modifier.weight(1f)) {
                 if (!d.kind.movesFunds) {

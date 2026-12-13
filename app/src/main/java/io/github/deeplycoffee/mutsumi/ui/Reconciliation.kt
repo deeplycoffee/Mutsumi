@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 
 internal fun EntryRow.summary(model: BookModel): String {
     val name = model.choices.find { it.id == account }?.name ?: account
-    return "$bookDate · $name · ${yuan(minor, false)} " + note
+    return "$bookDate · $name · ${yuan(minor, false, io.github.deeplycoffee.mutsumi.data.currencies[currency] ?: currency)} " + note
 }
 
 @Composable
@@ -125,9 +125,9 @@ internal fun RefundDialog(model: BookModel, row: EntryRow, close: (String?) -> U
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(row.summary(model))
-                remaining?.let { SectionLabel("退回原账户 · 可退 " + yuan(it, false)) }
+                remaining?.let { SectionLabel("退回原账户 · 可退 " + funds(it, false)) }
                 OutlinedTextField(amount, { amount = it.take(18) }, singleLine = true,
-                    label = { Text("到账金额（元）") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    label = { Text("到账金额（${row.currency}）") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedButton({
                     DatePickerDialog(context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) },
                         date.year, date.monthValue - 1, date.dayOfMonth).show()
@@ -135,7 +135,7 @@ internal fun RefundDialog(model: BookModel, row: EntryRow, close: (String?) -> U
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         }, confirmButton = { Button({
-            val money = runCatching { Money.parse(amount) }.getOrNull()
+            val money = runCatching { Money.parse(amount,row.currency) }.getOrNull()
             when {
                 money == null || money.minor > (remaining ?: 0) -> error = "请检查金额，不能超过可退余额"
                 date.toString() < row.bookDate || date > LocalDate.now() -> error = "请选择消费日到今天之间的日期"

@@ -17,9 +17,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import java.math.BigDecimal
 
-private fun capOf(input: String): Long? = when {
+private fun capOf(input: String, currency: String): Long? = when {
     input.matches(Regex("0+([.]0{1,2})?")) -> 0L
-    else -> runCatching { Money.parse(input).minor }.getOrNull()
+    else -> runCatching { Money.parse(input,currency).minor }.getOrNull()
 }
 
 @Composable
@@ -42,10 +42,10 @@ internal fun PlanEditor(model: BookModel, day: LocalDate, plans: List<Plan>, ini
     val inputs = fields.zip(listOf(first ?: amount(fields.first()),second ?: amount(Cycle.WEEKEND)))
     val changes = inputs.mapNotNull { (field,value) ->
         if (value.isEmpty() && existing(field) == null) null
-        else Plan(category.orEmpty(),field,calendar.anchor(field,day),if (remove) null else capOf(value))
+        else Plan(category.orEmpty(),field,calendar.anchor(field,day),if (remove) null else capOf(value,model.selection.currency))
     }
     val ready = changes.isNotEmpty() && inputs.all { (field,value) ->
-        capOf(value) != null || daily && value.isEmpty() && (valid || existing(field) == null)
+        capOf(value,model.selection.currency) != null || daily && value.isEmpty() && (valid || existing(field) == null)
     }
     val title = when {
         remove -> "移除这项预算？"
@@ -84,15 +84,15 @@ internal fun PlanEditor(model: BookModel, day: LocalDate, plans: List<Plan>, ini
             if (!remove) {
                 inputs.forEachIndexed { index,(field,value) ->
                     OutlinedTextField(value, { if (it.length <= 14) { if (index == 0) first = it else second = it } },
-                        singleLine = true, label = { Text(if (daily) cycles.getValue(field) + "（元）" else "限额（元）") },
+                        singleLine = true, label = { Text(if (daily) cycles.getValue(field) + "（${model.selection.currency}）" else "限额（${model.selection.currency}）") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = value.isNotEmpty() && capOf(value) == null)
+                        isError = value.isNotEmpty() && capOf(value,model.selection.currency) == null)
                 }
                 if (cycle != Cycle.REPEAT && initial == null && fields.any { existing(it) != null }) Text("保存后会替换该范围已有上限",style = MaterialTheme.typography.bodyMedium)
-                if (daily) Text("留空表示不设限，清空会移除原限额。0 元表示不能花。",style = MaterialTheme.typography.bodyMedium)
+                if (daily) Text("留空表示不设限，清空会移除原限额。零额度表示不能花。",style = MaterialTheme.typography.bodyMedium)
                 if (category != null && !valid) Text("分类已归档，只可移除")
                 if (valid && ready) Text(model.categoryName(category.orEmpty()) + " · " + changes.joinToString("，") {
-                    (if (it.cycle == Cycle.MONTH) "本期" else cycles.getValue(it.cycle)) + (it.cap?.let { n -> "上限 " + yuan(n,false) } ?: "不限")
+                    (if (it.cycle == Cycle.MONTH) "本期" else cycles.getValue(it.cycle)) + (it.cap?.let { n -> "上限 " + yuan(n,false,model.selection.symbol) } ?: "不限")
                 }, color = MaterialTheme.colorScheme.primary)
             } else Text(if (daily) "同时移除工作日和周末限额，保留流水。" else "保留已有流水。")
         }
@@ -122,7 +122,7 @@ internal fun CopyPlans(model: BookModel, day: LocalDate, plans: List<Plan>, savi
             changes.forEach { next ->
                 val old = plans.find { it.category == next.category && it.anchor == next.anchor && it.cycle == next.cycle }
                 Text(model.categoryName(next.category) + " · " + cycles[next.cycle] + "\n" +
-                    (old?.cap?.let { yuan(it,false) } ?: "未设") + " → " + yuan(next.cap!!,false))
+                    (old?.cap?.let { funds(it,false) } ?: "未设") + " → " + funds(next.cap!!,false))
             }
         }
     },confirmButton = {

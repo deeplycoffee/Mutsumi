@@ -36,6 +36,47 @@ data class Display(
 class BookModel(application: Application) : AndroidViewModel(application) {
     private val app = getApplication<BookApplication>()
     private val preferences = app.getSharedPreferences("display", 0)
+    var books by mutableStateOf(listOf(personal))
+        private set
+    var selection by mutableStateOf(BookScope(preferences.getString("book", null) ?: personal.id,
+        preferences.getString("currency", null) ?: "CNY"))
+        private set
+    val scopeLabel get() = if (display.privateMode || selection.personalCny) null else "$bookName · ${selection.currency}"
+    val bookName get() = books.find { it.id == selection.book }?.name ?: "账本"
+    private val paydayKey get() = if (selection.book == personal.id) "payday" else "payday.${selection.book}"
+    private val accountKey get() = if (selection.personalCny) "recentAccount" else "recentAccount.${selection.book}.${selection.currency}"
+
+    fun lastCurrency(id: String) = preferences.getString("currency.$id", null) ?: "CNY"
+
+    fun currencyCounts(book: String) = flow {
+        val db = withContext(Dispatchers.IO) { app.database }
+        emitAll(db.books().counts(book))
+    }
+
+    fun selectBook(next: BookScope) {
+        if (saving || editing || selection == next) return
+        selection = next
+        preferences.edit().putString("book",next.book).putString("currency",next.currency)
+            .putString("currency.${next.book}",next.currency).apply()
+        calendar = BillingCalendar(preferences.getInt(paydayKey,1))
+        historyRows = null
+        historyDays = emptyList()
+        historyCalendarDays = emptyList()
+        invalidateHistory()
+    }
+
+    suspend fun createBook(name: String, currency: String) {
+        val item = Book(java.util.UUID.randomUUID().toString(),name.trim())
+        require(item.name.length in 1..16 && currency in currencies)
+        withContext(Dispatchers.IO) { app.database.books().insert(item) }
+        selectBook(BookScope(item.id,currency))
+    }
+
+    suspend fun archiveBook(item: Book) {
+        require(item.id != selection.book && item.id != personal.id)
+        withContext(Dispatchers.IO) { app.database.books().archive(item.id,!item.archived) }
+    }
+
     var display by mutableStateOf(
         Display(
             preferences.getBoolean("private", false),
@@ -124,7 +165,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         val request = io.github.deeplycoffee.mutsumi.ledger.Request(id,
             io.github.deeplycoffee.mutsumi.ledger.Kind.REFUND, amount, row.account, originalId = row.id,
             note = row.note, date = date)
-        return LedgerWriter(db).save(request).also { if (it) invalidateHistory() }
+        return LedgerWriter(db,selection).save(request).also { if (it) invalidateHistory() }
     }
     suspend fun merge(row: Candidate, target: String, minor: Long? = row.minor, complete: Boolean = false) = withContext(Dispatchers.IO) {
         app.database.merge(row, target, minor, complete).also { if (it) reminder.dismiss(row.id) }
@@ -151,7 +192,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         private set
     val balances = flow {
         val db = withContext(Dispatchers.IO) { app.database }
-        emitAll(db.choices().balances())
+        emitAll(db.choices().balances(selection.book,selection.currency))
     }
     var draft by mutableStateOf(Draft())
         private set
@@ -183,13 +224,13 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     // The save button and the underlying + share the same touch position.
     private var reopenAfter = 0L
 
-    var calendar by mutableStateOf(BillingCalendar(preferences.getInt("payday", 1)))
+    var calendar by mutableStateOf(BillingCalendar(preferences.getInt(paydayKey, 1)))
         private set
 
     fun setPayday(day: Int) {
         val next = BillingCalendar(day)
         if (calendar == next) return
-        preferences.edit().putInt("payday", day).apply()
+        preferences.edit().putInt(paydayKey, day).apply()
         calendar = next
         invalidateHistory()
     }
@@ -197,22 +238,22 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     fun insights(span: Span,
                  previous: Span? = null, summaryOnly: Boolean = false) = flow {
         val db = withContext(Dispatchers.IO) { app.database }
-        emitAll(db.insights(span, previous, summaryOnly, calendar))
+        emitAll(db.insights(span, previous, summaryOnly, calendar, selection))
     }
 
     suspend fun savePlans(changes: List<Plan>) = withContext(Dispatchers.IO) {
         check(!display.privateMode)
-        app.database.applyPlans(changes)
+        app.database.applyPlans(changes,selection)
     }
 
     fun report(month: YearMonth, role: String?, count: Int) = flow {
         val db = withContext(Dispatchers.IO) { app.database }
-        emitAll(db.overview(month, role = role, count = count, calendar = calendar))
+        emitAll(db.overview(month, selection.book, selection.currency, role = role, count = count, calendar = calendar))
     }
 
     fun edit(open: Boolean) {
         if (saving || editing == open || (open && SystemClock.uptimeMillis() < reopenAfter)) return
-        val last = preferences.getString("recentAccount", "cash")
+        val last = preferences.getString(accountKey, "cash")
         draft = Draft(account = choices.find { it.id == last && !it.archived }?.id ?: "cash")
         if (!open) shared = null
         editing = open
@@ -224,6 +265,10 @@ class BookModel(application: Application) : AndroidViewModel(application) {
 
     fun share(input: SharedInput) {
         if (saving || display.privateMode) return
+        if (input.bill != null) {
+            if (editing) return
+            selectBook(BookScope())
+        }
         edit(true)
         if (editing) shared = input
     }
@@ -242,7 +287,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    var rows by mutableStateOf<List<EntryRow>?>(null)
+    var ready by mutableStateOf(false)
         private set
     var historyRows by mutableStateOf<List<EntryRow>?>(null)
         private set
@@ -325,24 +370,24 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     }
 
     suspend fun selectedRows(ids: List<String>) = withContext(Dispatchers.IO) {
-        LedgerWriter(app.database).selectedRows(ids).also { require(it.size == ids.size) }
+        LedgerWriter(app.database,selection).selectedRows(ids).also { require(it.size == ids.size) }
     }
 
     suspend fun recategorize(before: List<EntryRow>, category: String?) = withContext(Dispatchers.IO) {
-        LedgerWriter(app.database).recategorize(before, category)
+        LedgerWriter(app.database,selection).recategorize(before, category)
     }.also { invalidateHistory() }
 
     suspend fun undoCategories(after: List<EntryRow>, before: List<EntryRow>) {
-        withContext(Dispatchers.IO) { LedgerWriter(app.database).replaceCategories(after, before) }
+        withContext(Dispatchers.IO) { LedgerWriter(app.database,selection).replaceCategories(after, before) }
         invalidateHistory()
     }
 
     suspend fun voidHistory(ids: List<String>): Boolean = withContext(Dispatchers.IO) {
-        LedgerWriter(app.database).void(ids)
+        LedgerWriter(app.database,selection).void(ids)
     }.also { changed -> if (changed) invalidateHistory() }
 
     suspend fun restoreHistory(ids: List<String>): Boolean = withContext(Dispatchers.IO) {
-        LedgerWriter(app.database).restore(ids)
+        LedgerWriter(app.database,selection).restore(ids)
     }.also { changed -> if (changed) invalidateHistory() }
 
     fun press(key: String) {
@@ -359,11 +404,13 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val db = withContext(Dispatchers.IO) { app.database }
-                combine(db.entries().recent(), db.choices().observe()) { recent, items ->
-                    recent to items
-                }.collect { (recent, items) ->
+                combine(db.books().observe(), db.choices().observe()) { catalog, items ->
+                    catalog to items
+                }.collect { (catalog, items) ->
+                    books = catalog
                     choices = items
-                    rows = recent
+                    if (!ready && catalog.none { it.id == selection.book && !it.archived }) selectBook(BookScope())
+                    ready = true
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -374,9 +421,9 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun save() {
-        if (!editing || saving || rows == null || unavailable) return
+        if (!editing || saving || !ready || unavailable) return
         val money = try {
-            Money.parse(amount)
+            Money.parse(amount,selection.currency)
         } catch (_: IllegalArgumentException) {
             error = "请输入正数，最多两位小数"
             return
@@ -396,8 +443,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val db = withContext(Dispatchers.IO) { app.database }
-                if (LedgerWriter(db).save(request)) invalidateHistory()
-                preferences.edit().putString("recentAccount", request.account).apply()
+                if (LedgerWriter(db,selection).save(request)) invalidateHistory()
+                preferences.edit().putString(accountKey, request.account).apply()
                 reopenAfter = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout()
                 draft = Draft()
                 editing = false

@@ -8,14 +8,22 @@ import java.time.ZonedDateTime
 
 class LedgerWriter(
     private val db: BookDatabase,
+    private val scope: BookScope? = null,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now() }
 ) {
+    private val book get() = scope?.book ?: "personal"
+    private fun owns(row: EntryRow) = row.book == book && (scope == null || row.currency == scope.currency)
+
     suspend fun save(request: Request): Boolean = db.withTransaction {
+        scope?.let {
+            db.checkActive(it)
+            require(request.amount.currency == it.currency)
+        }
         val entries = db.entries()
         val existing = entries.find(request.id)
         val original = request.originalId?.let { entries.find(it) }
-        require(existing == null || existing.book == "personal")
-        require(original == null || original.book == "personal")
+        require(existing == null || owns(existing))
+        require(original == null || owns(original))
         val lines = Ledger.plan(
             request,
             existing = existing?.request(),
@@ -32,7 +40,7 @@ class LedgerWriter(
             request.id, request.kind, request.amount.minor, request.amount.currency,
             request.account, request.destination, request.originalId,
             now.toInstant().toEpochMilli(), now.zone.id, (request.date ?: now.toLocalDate()).toString(),
-            category = request.category, note = request.note, fee = request.fee, dated = request.date != null
+            book = book, category = request.category, note = request.note, fee = request.fee, dated = request.date != null
         ))
         entries.insert(lines.mapIndexed { index, line ->
             PostingRow(request.id, index, line.role, line.account, line.minor)
@@ -42,7 +50,7 @@ class LedgerWriter(
 
     internal suspend fun replaceNote(id: String, expected: String, note: String): Boolean = db.withTransaction {
         val entry = db.entries().find(id) ?: return@withTransaction false
-        if (entry.note != expected || entry.voided || entry.book != "personal" || note.length > 160)
+        if (entry.note != expected || entry.voided || !owns(entry) || note.length > 160)
             return@withTransaction false
         db.entries().update(listOf(entry.copy(note = note)))
         true
@@ -52,7 +60,7 @@ class LedgerWriter(
         require(before.isNotEmpty())
         val kind = before.first().kind
         require(kind == Kind.INCOME || kind == Kind.EXPENSE)
-        require(before.all { it.kind == kind && !it.voided && it.book == "personal" })
+        require(before.all { it.kind == kind && !it.voided && owns(it) })
         if (category != null) {
             val choice = requireNotNull(db.choices().find(category))
             require(!choice.archived && choice.type == if (kind == Kind.INCOME) Group.INCOME else Group.EXPENSE)
@@ -67,14 +75,17 @@ class LedgerWriter(
         val current = selectedRows(expected.map { it.id }).associateBy { it.id }
         require(current.size == expected.size)
         expected.forEachIndexed { index, row ->
-            require(current[row.id] == row && !row.voided && row.book == "personal")
+            require(current[row.id] == row && !row.voided && owns(row))
             require(row.kind == Kind.EXPENSE || row.kind == Kind.INCOME)
             require(target[index].copy(category = row.category) == row)
         }
         db.entries().update(target)
     }
 
-    suspend fun selectedRows(ids: List<String>) = ids.distinct().chunked(400).flatMap { db.entries().findAll(it) }
+    suspend fun selectedRows(ids: List<String>): List<EntryRow> {
+        scope?.let { db.checkActive(it) }
+        return ids.distinct().chunked(400).flatMap { db.entries().findAll(it) }.filter(::owns)
+    }
 
     suspend fun void(ids: List<String>): Boolean = setVoided(ids, expected = false, voided = true)
 
@@ -86,7 +97,7 @@ class LedgerWriter(
             if (selected.isEmpty()) return@withTransaction false
             val entries = db.entries()
             val rows = selectedRows(selected)
-            if (rows.size != selected.size || rows.any { it.book != "personal" || it.voided != expected }) {
+            if (rows.size != selected.size || rows.any { !owns(it) || it.voided != expected }) {
                 return@withTransaction false
             }
 

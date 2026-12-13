@@ -16,10 +16,10 @@ data class Breakdown(val span: Span, val rows: List<Line>) {
     val categories = rank { it.groupId }
     val percentages = categoryPercentages(categories.map { it.amount })
     val merchants = rank { it.shop ?: "" }.sortedBy { it.key.isEmpty() }
-    fun comparison(previous: Breakdown): String {
+    fun comparison(previous: Breakdown, currency: String = "CNY"): String {
         if (previous.expenses.isEmpty()) return "上期无记录"
         val delta = expense.toBigDecimal().subtract(previous.expense.toBigDecimal()).movePointLeft(2)
-        return "较上期 " + (if (delta.signum() > 0) "+" else "") + delta.toPlainString() + " 元"
+        return "较上期 " + (if (delta.signum() > 0) "+" else "") + delta.toPlainString() + if (currency == "CNY") " 元" else " $currency"
     }
 
     val positive = categories.filter { it.amount > 0 }.sumOf { it.amount }

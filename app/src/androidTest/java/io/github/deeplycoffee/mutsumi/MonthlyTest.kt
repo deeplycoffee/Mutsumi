@@ -33,6 +33,52 @@ class MonthlyTest {
         ZonedDateTime.parse("${date}T12:00:00+08:00[Asia/Hong_Kong]")
     }
 
+    @Test fun separateBooksAndCurrenciesNeverShareTotalsOrActions() = fixture { db ->
+        db.books().insert(Book("trip","旅行"))
+        val scopes = listOf(BookScope(), BookScope("trip","HKD"), BookScope("trip","CNY"))
+        val amounts = listOf(2800L,4200L,600L)
+        val day = dec.atDay(10)
+        val month = Span.month(day)
+        scopes.forEachIndexed { i, scope ->
+            val writer = LedgerWriter(db,scope)
+            val request = Request("b$i",Kind.EXPENSE,Money(amounts[i],scope.currency),category = "food",date = day)
+            assertTrue(writer.save(request))
+            assertFalse(writer.save(request))
+            val cap = 10000L + i
+            db.applyPlans(listOf(Plan("",Cycle.MONTH,"2026-12-01",cap),Plan("food",Cycle.MONTH,"2026-12-01",cap),
+                Plan("",Cycle.REPEAT,"2026-12-07",cap),Plan("",Cycle.CALENDAR,"2026-12-10",0)),scope)
+        }
+        scopes.forEachIndexed { i, scope ->
+            val amount = amounts[i]
+            val overview = db.overview(dec,scope.book,scope.currency).first()
+            assertEquals(amount,overview.totals.expense)
+            assertEquals(10000L+i-amount,overview.totals.remaining)
+            val filter = HistoryFilter(dec.toString(),scope = scope)
+            assertEquals("b$i",db.history().page(filter).single().id)
+            assertEquals(amount,db.history().days(filter).single().expense)
+            assertEquals(-amount,db.choices().balances(scope.book,scope.currency).first().single().minor)
+            val data = db.insights(month,month.shift(Period.MONTH,-1),scope = scope).first()
+            assertEquals(amount,data.trend.last().expense)
+            assertEquals(amount,data.breakdown(month).expense)
+            assertEquals(3,data.budgets(day).size)
+            assertTrue(data.budgets(day).all { it.left == 10000L+i-amount })
+            assertFalse(data.plans.isWorkday(day))
+        }
+        assertEquals(mapOf("HKD" to 1, "CNY" to 1),
+            db.books().counts("trip").first().associate { it.currency to it.count })
+        val writer = LedgerWriter(db,scopes.last())
+        assertFalse(writer.void(listOf("b0","b2")))
+        assertFalse(writer.void(listOf("b1")))
+        assertTrue(runCatching { writer.save(Request("refund",Kind.REFUND,Money.parse("1"),originalId = "b0")) }.isFailure)
+        assertTrue(runCatching { writer.save(Request("wrong",Kind.EXPENSE,Money.parse("1","HKD"))) }.isFailure)
+        assertTrue(writer.void(listOf("b2")))
+        assertTrue(writer.restore(listOf("b2")))
+        db.books().archive("trip",true)
+        assertTrue(runCatching { writer.save(Request("archived",Kind.EXPENSE,Money.parse("1"))) }.isFailure)
+        db.books().archive("trip",false)
+        assertEquals(600L,db.overview(dec,"trip").first().totals.expense)
+    }
+
     @Test fun paydayAcrossNewYearUsesOneKeyForReportsAndBudgets() = fixture { db ->
         val calendar = BillingCalendar(25)
         val span = calendar.span(dec)

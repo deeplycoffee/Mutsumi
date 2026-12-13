@@ -31,6 +31,7 @@ internal fun EntryPanel(model: BookModel) {
                 Icon(Icons.Outlined.Close, "取消记账")
             }
         }
+        if (!model.selection.personalCny && !hidden) Text("${model.bookName} · ${model.selection.currency}", Modifier.padding(horizontal = Margin))
         Modes(model)
         if (roomy()) Spacer(Modifier.weight(0.3f))
         Column(
@@ -40,8 +41,8 @@ internal fun EntryPanel(model: BookModel) {
             Text(
                 when {
                     hidden -> "••••"
-                    amount.isEmpty() -> "¥ 0.00"
-                    else -> "¥ $amount"
+                    amount.isEmpty() -> "${model.selection.symbol} 0.00"
+                    else -> "${model.selection.symbol} $amount"
                 },
                 Modifier.padding(vertical = if (roomy()) 12.dp else 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 style = AmountStyle.copy(fontSize = if (amount.length > 9) 22.sp else if (roomy()) 46.sp else 40.sp),
@@ -57,7 +58,7 @@ internal fun EntryPanel(model: BookModel) {
         AmountPad(!model.saving, model::press)
         Button(
             onClick = { model.save() },
-            enabled = !model.saving && model.rows != null && !model.unavailable,
+            enabled = !model.saving && model.ready && !model.unavailable,
             modifier = Modifier.padding(horizontal = Margin, vertical = if (roomy()) 12.dp else 6.dp).fillMaxWidth().heightIn(min = if (roomy()) 60.dp else 52.dp)
         ) { Text(if (model.saving) "保存中…" else "保存${modes[model.draft.kind]}", style = MaterialTheme.typography.bodyLarge) }
         if (model.unavailable) Text("账本暂时无法打开，请解锁设备后重试。", Modifier.padding(Margin))

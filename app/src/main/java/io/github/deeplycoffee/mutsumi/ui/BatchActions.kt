@@ -46,7 +46,7 @@ internal fun BatchActions(model: BookModel, rows: List<EntryRow>, cancel: () -> 
                 rows.take(10).forEach { row ->
                     Row {
                         Text(row.note.ifBlank { row.bookDate }, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
-                        Text(yuan(row.minor, false), color = MaterialTheme.colorScheme.primary)
+                        Text(funds(row.minor, false), color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 if (rows.size > 10) Text("另有 ${rows.size - 10} 笔")

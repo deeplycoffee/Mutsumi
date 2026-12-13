@@ -52,19 +52,19 @@ interface Entries {
     @Query("SELECT COALESCE(SUM(minor),0) FROM entry WHERE originalId = :id AND kind = 'REFUND' AND voided=0")
     suspend fun refunded(id: String): Long
 
-    @Query("SELECT * FROM entry WHERE book='personal' AND voided=0 ORDER BY bookDate DESC, createdAt DESC, id DESC LIMIT 20")
-    fun recent(): Flow<List<EntryRow>>
+    @Query("SELECT * FROM entry WHERE book=:book AND currency=:currency AND voided=0 ORDER BY bookDate DESC, createdAt DESC, id DESC LIMIT 20")
+    fun recent(book: String = "personal", currency: String = "CNY"): Flow<List<EntryRow>>
 
     @Query("SELECT COALESCE(SUM(p.minor),0) FROM posting p JOIN entry e ON e.id=p.entryId " +
-        "WHERE p.role='EXPENSE' AND e.currency=:currency AND e.voided=0")
-    suspend fun netExpense(currency: String): Long
+        "WHERE p.role='EXPENSE' AND e.book=:book AND e.currency=:currency AND e.voided=0")
+    suspend fun netExpense(currency: String, book: String = "personal"): Long
 
     @Query("SELECT * FROM entry WHERE id IN (:ids)")
     suspend fun findAll(ids: List<String>): List<EntryRow>
 
     @Query("SELECT COALESCE(SUM(p.minor),0) FROM posting p JOIN entry e ON e.id=p.entryId " +
-        "WHERE p.role='ACCOUNT' AND p.account=:account AND e.currency=:currency AND e.voided=0")
-    suspend fun balance(account: String, currency: String): Long
+        "WHERE p.role='ACCOUNT' AND p.account=:account AND e.book=:book AND e.currency=:currency AND e.voided=0")
+    suspend fun balance(account: String, currency: String, book: String = "personal"): Long
 
     @Query("SELECT id FROM entry WHERE originalId=:id AND kind='REFUND' AND voided=0")
     suspend fun activeRefundIds(id: String): List<String>
@@ -77,8 +77,9 @@ interface Entries {
 }
 
 @Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class, Candidate::class, MerchantRule::class,
-    Decision::class, EventLink::class, QuickTemplate::class, Plan::class], version = 8, exportSchema = true)
+    Decision::class, EventLink::class, QuickTemplate::class, Plan::class, Book::class], version = 9, exportSchema = true)
 abstract class BookDatabase : RoomDatabase() {
+    abstract fun books(): Books
     abstract fun insights(): Insights
     abstract fun entries(): Entries
     abstract fun choices(): Choices
@@ -93,9 +94,12 @@ abstract class BookDatabase : RoomDatabase() {
             return Room.databaseBuilder(context.applicationContext, BookDatabase::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(secret))
                 .addMigrations(upgradeToMonthly(context, name), upgradeToQuickEntry(context, name), upgradeToHistory(context, name), upgradeToInbox(context, name),
-                    upgradeToDecisions(context, name), upgradeToImports(context, name), upgradeToPlans(context, name))
+                    upgradeToDecisions(context, name), upgradeToImports(context, name), upgradeToPlans(context, name), upgradeToBooks(context, name))
                 .addCallback(object : Callback() {
-                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = seedChoices(db)
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        seedChoices(db)
+                        seedBooks(db)
+                    }
                 })
                 .build()
         }

@@ -39,7 +39,7 @@ internal fun Catalog(model: BookModel, back: () -> Unit) {
             }
         }
         if (type.account) {
-            Text(if (balanceError) "余额读取失败，请返回后重试" else "余额按已记录的人民币流水估算", Modifier.padding(Margin),
+            Text(if (balanceError) "余额读取失败，请返回后重试" else "余额按本账本 ${model.selection.currency} 流水估算，账户和分类名称全局共用", Modifier.padding(Margin),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyColumn {
@@ -49,7 +49,7 @@ internal fun Catalog(model: BookModel, back: () -> Unit) {
                     Text(item.name + if (item.archived) " · 已归档" else "", Modifier.weight(1f))
                     if (type.account) {
                         val amount = balances?.let { data ->
-                            yuan(data.find { it.account == item.id }?.minor ?: 0L, model.display.privateMode)
+                            funds(data.find { it.account == item.id }?.minor ?: 0L, model.display.privateMode)
                         }
                         MoneyText(amount ?: "—", false, Modifier.widthIn(max = 192.dp))
                     }

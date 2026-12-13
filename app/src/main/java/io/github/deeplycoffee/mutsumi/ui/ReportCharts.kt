@@ -37,7 +37,7 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
     val colors = MaterialTheme.colorScheme
     val ink = if (colors.primary == Peacock) Peacock else Color(0xFF5DA99D)
     val tints = listOf(ink) + palette.drop(1)
-    val total = yuan(report.expense,false)
+    val total = funds(report.expense,false)
     var expanded by rememberSaveable { mutableStateOf(false) }
     fun inspect(s: Segment) = open(model.categoryName(s.key) + " · " + report.span.label(),s.rows)
     val ring: @Composable () -> Unit = {
@@ -83,7 +83,7 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
                     Box(Modifier.size(9.dp).background(tints[i % tints.size],CircleShape))
                     Spacer(Modifier.width(8.dp))
                     Text(model.categoryName(s.key), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text(if (numbers || s.amount <= 0) yuan(s.amount,false) else
+                    Text(if (numbers || s.amount <= 0) funds(s.amount,false) else
                         "${report.percentages[i]}%", style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -163,21 +163,21 @@ internal fun SixMonths(points: List<MonthPoint>, numbers: Boolean, jump: (String
             }
         }
         (if (numbers) points else listOf(point)).forEach { p ->
-            if (large || listOfNotNull(p.income,p.expense).any { yuan(it,false).length > 11 }) {
+            if (large || listOfNotNull(p.income,p.expense).any { funds(it,false).length > 11 }) {
                 Column(Modifier.fillMaxWidth().background(colors.surfaceContainer,MaterialTheme.shapes.medium).padding(12.dp)) {
                     Text(p.month,style = MaterialTheme.typography.labelMedium)
                     TextButton({ jump(p.month,Role.INCOME) }, enabled = p.income != null) {
-                        Text("收入  " + (p.income?.let { yuan(it,false) + " ›" } ?: "—"))
+                        Text("收入  " + (p.income?.let { funds(it,false) + " ›" } ?: "—"))
                     }
                     TextButton({ jump(p.month,Role.EXPENSE) }, enabled = p.expense != null) {
-                        Text("净支出  " + (p.expense?.let { yuan(it,false) + " ›" } ?: "—"))
+                        Text("净支出  " + (p.expense?.let { funds(it,false) + " ›" } ?: "—"))
                     }
                 }
             } else Row(Modifier.fillMaxWidth().background(colors.surfaceContainer, MaterialTheme.shapes.medium)
                 .padding(horizontal = 10.dp),verticalAlignment = Alignment.CenterVertically) {
                 Text(p.month,style = MaterialTheme.typography.labelMedium)
                 listOf(Role.INCOME to p.income,Role.EXPENSE to p.expense).forEach { (role,value) ->
-                    Text(value?.let { yuan(it,false) + " ›" } ?: "—",
+                    Text(value?.let { funds(it,false) + " ›" } ?: "—",
                         Modifier.weight(1f).clickable(enabled = value != null) { jump(p.month,role) }.padding(vertical = 14.dp),
                         style = MaterialTheme.typography.bodyMedium,textAlign = TextAlign.Center,
                         color = if (role == Role.INCOME) income else colors.onSurface)
@@ -191,6 +191,7 @@ internal fun SixMonths(points: List<MonthPoint>, numbers: Boolean, jump: (String
 internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
     val span = report.span
     var month by rememberSaveable { mutableStateOf(YearMonth.from(if (LocalDate.now() in span) LocalDate.now() else span.start).toString()) }
+    val symbol = LocalSymbol.current
     val compact = span.days <= 31
     val first = if (compact) span.start else YearMonth.parse(month).atDay(1)
     val peak = report.days.values.maxOfOrNull { it.amount }?.coerceAtLeast(1) ?: 1
@@ -218,7 +219,7 @@ internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
                             if (date >= first && date < stop && date in span) {
                                 val fill = if (n < 0) Mist else lerp(colors.surfaceContainer,colors.primary,strength)
                                 Surface({ if (item != null) open(date.toString(),item.rows) }, enabled = item != null,
-                                    modifier = Modifier.semantics { contentDescription = "$date " + if (item != null) yuan(n,false) else "无支出" },
+                                    modifier = Modifier.semantics { contentDescription = "$date " + if (item != null) yuan(n,false,symbol) else "无支出" },
                                     color = fill, shape = MaterialTheme.shapes.small) {
                                     Text(if (date.dayOfMonth == 1 && date != first) "${date.monthValue}/1" else date.dayOfMonth.toString(),
                                         Modifier.fillMaxWidth().padding(vertical = 13.dp),
@@ -233,7 +234,7 @@ internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
             Text("色深表示支出高 · 紫色为净退款 · 点日期查看",style = MaterialTheme.typography.labelMedium)
         } else {
             report.days.filterKeys { compact || YearMonth.from(it).toString() == month }.forEach { (date,item) ->
-                TextButton({ open(date.toString(),item.rows) }) { Text("$date   ${yuan(item.amount,false)}  ›") }
+                TextButton({ open(date.toString(),item.rows) }) { Text("$date   ${funds(item.amount,false)}  ›") }
             }
         }
     }
@@ -251,7 +252,7 @@ internal fun MerchantRank(report: Breakdown, open: OpenRows) {
                 .padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
                 Text(if (s.key.isEmpty()) "—" else (i+1).toString().padStart(2,'0'),style = AmountStyle.copy(fontSize = 18.sp),color = MaterialTheme.colorScheme.primary)
                 Text(label,Modifier.weight(1f).padding(horizontal = 12.dp))
-                Text(yuan(s.amount,false))
+                Text(funds(s.amount,false))
             }
         }
         if (report.merchants.size > 5) TextButton({ all = !all }) { Text(if (all) "收起" else "查看全部") }

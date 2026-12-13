@@ -38,6 +38,8 @@ internal fun Settings(model: BookModel) {
     }
     var payday by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (payday) PaydayDialog(model) { payday = false }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) BookPicker(model) { picking = false }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.verticalScroll(rememberScrollState())) {
         BookHeader("设置") { TextButton({ automation = true }) { Text("权限管理") } }
@@ -57,15 +59,23 @@ internal fun Settings(model: BookModel) {
                 io.github.deeplycoffee.mutsumi.R.drawable.ic_capture) { automation = true }
             HorizontalDivider()
             MenuLine("账户与分类", "管理", io.github.deeplycoffee.mutsumi.R.drawable.ic_wallet) { manage = true }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilledTonalButton({ inbox = true }, Modifier.weight(1f)) { Text("待确认") }
-                OutlinedButton({ inbox = false }, Modifier.weight(1f)) { Text("识别记录") }
+            if (model.selection.personalCny) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton({ inbox = true }, Modifier.weight(1f)) { Text("待确认") }
+                    OutlinedButton({ inbox = false }, Modifier.weight(1f)) { Text("识别记录") }
+                }
+                BillImport(model)
+            } else {
+                TextButton({ model.selectBook(io.github.deeplycoffee.mutsumi.data.BookScope()) }) {
+                    Text("返回个人 CNY 查看待确认与文件对账")
+                }
             }
-            BillImport(model)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            MenuLine("发薪日与账期", "每月 ${model.calendar.payday} 日", io.github.deeplycoffee.mutsumi.R.drawable.ic_book) { payday = true }
+            if (!display.privateMode) MenuLine("账本与币种", model.selection.currency,
+                io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) { picking = true }
+            MenuLine("发薪日与账期", "每月 ${model.calendar.payday} 日", io.github.deeplycoffee.mutsumi.R.drawable.ic_payday) { payday = true }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("外观", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))

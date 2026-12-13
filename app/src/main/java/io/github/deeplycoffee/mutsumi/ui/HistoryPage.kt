@@ -74,7 +74,7 @@ internal fun History(
     }
     val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
     val filter = HistoryFilter(
-        month = monthText, calendar = calendar,
+        month = monthText, calendar = calendar, scope = model.selection,
         selectedDate = if (mode == "周历") null else selectedDate,
         rangeStart = if (mode == "周历") weekStart.toString() else null,
         rangeEnd = if (mode == "周历") weekStart.plusDays(7).toString() else null,
@@ -114,7 +114,7 @@ internal fun History(
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), state = scroll, contentPadding = PaddingValues(bottom = Section)) {
             item {
-                BookHeader(if (selecting) "已选 ${selectedIds.size} 笔" else "流水") {
+                BookHeader(if (selecting) "已选 ${selectedIds.size} 笔" else "流水",model.scopeLabel) {
                     if (!display.privateMode) IconButton(onClick = { searching = !searching; query = "" }) {
                         Icon(Icons.Outlined.Search, "搜索")
                     }
@@ -187,11 +187,11 @@ internal fun History(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text("${periodLabel}支出", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                                Text(yuan(expense, display.privateMode), style = MaterialTheme.typography.titleLarge)
+                                Text(funds(expense, display.privateMode), style = MaterialTheme.typography.titleLarge)
                             }
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                                 Text("${periodLabel}收入", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                                Text(yuan(income, display.privateMode), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End,
+                                Text(funds(income, display.privateMode), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End,
                                     color = colors.primary)
                             }
                         }
@@ -261,8 +261,8 @@ internal fun History(
                         Text(buildString {
                             append(LocalDate.parse(date).format(dayLabel))
                             if (total != null) {
-                                if (total.expense != 0L || total.income == 0L) append("   支出 ${yuan(total.expense, display.privateMode)}")
-                                if (total.income != 0L) append("   收入 ${yuan(total.income, display.privateMode)}")
+                                if (total.expense != 0L || total.income == 0L) append("   支出 ${funds(total.expense, display.privateMode)}")
+                                if (total.income != 0L) append("   收入 ${funds(total.income, display.privateMode)}")
                             }
                         }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             .fillMaxWidth().background(colors.primaryContainer, RoundedCornerShape(8.dp))

@@ -103,7 +103,7 @@ internal fun Reports(model: BookModel) {
     val previous = calendar.shift(span,period, -1)
     var custom by remember { mutableStateOf(false) }
     Column {
-        BookHeader("统计") {
+        BookHeader("统计",model.scopeLabel) {
             TextButton({ numbers = !numbers }) { Text(if (numbers) "图表" else "数字表") }
             FilledTonalButton({ planning = true }) { Text("预算") }
         }
@@ -148,8 +148,8 @@ internal fun Reports(model: BookModel) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Categories(model, report, numbers, open)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(report.comparison(prior), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton({ open("收入 · ${span.label()}",report.incomes) }) { Text("收入 ${yuan(report.income,false)} ›") }
+                    Text(report.comparison(prior, model.selection.currency), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton({ open("收入 · ${span.label()}",report.incomes) }) { Text("收入 ${funds(report.income,false)} ›") }
                 }
                 HorizontalDivider()
                 SixMonths(data.trend, numbers) { month, role -> trend = month to role }
@@ -189,7 +189,7 @@ internal fun Statement(model: BookModel, title: String, rows: List<Line>, close:
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(close) { Text("关闭") }
                 }
-                Text("${rows.size} 笔   ${yuan(Segment("",rows).amount,false)}", Modifier.padding(horizontal = Margin),
+                Text("${rows.size} 笔   ${funds(Segment("",rows).amount,false)}", Modifier.padding(horizontal = Margin),
                     style = AmountStyle.copy(fontSize = 24.sp))
                 LazyColumn {
                     items(rows, key = { it.entry.id }) {

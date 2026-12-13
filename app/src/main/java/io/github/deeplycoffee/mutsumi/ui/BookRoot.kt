@@ -19,12 +19,19 @@ import io.github.deeplycoffee.mutsumi.feature.entry.EntryPanel
 @Composable
 internal fun BookRoot(model: BookModel) {
     var page by rememberSaveable { mutableStateOf(Page.Home) }
+    CompositionLocalProvider(LocalSymbol provides model.selection.symbol) {
+        key(model.selection) { BookPages(model, page) { page = it } }
+    }
+}
+
+@Composable
+private fun BookPages(model: BookModel, page: Page, navigate: (Page) -> Unit) {
     val pages = rememberSaveableStateHolder()
     fun switchTo(target: Page) {
         if (page == target) return
         // A tab change ends its subpage. Quick entry and rotation keep their own saved state.
         pages.removeState(page.name)
-        page = target
+        navigate(target)
     }
     val display = model.display
     BookTheme(display.dark) {
@@ -56,12 +63,16 @@ internal fun BookRoot(model: BookModel) {
 }
 
 @Composable
-internal fun BookHeader(title: String, action: @Composable () -> Unit = {}) {
+internal fun BookHeader(title: String, subtitle: String? = null, action: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Margin).heightIn(min = if (roomy()) 68.dp else 54.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineMedium)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
         action()
     }
 }
