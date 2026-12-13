@@ -71,7 +71,11 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
     var granted by remember { mutableStateOf(settings.granted()) }
     var smsGranted by remember { mutableStateOf(settings.smsAccess()) }
     var sms by remember { mutableStateOf(settings.enabled(Source.Sms)) }
-    var receipt by remember { mutableStateOf(settings.enabled(Source.Receipt)) }
+    val pageSources = listOf(Source.Receipt, Source.AlipayReceipt)
+    val pages = remember { mutableStateMapOf<Source, Boolean>().apply {
+        pageSources.forEach { put(it, settings.enabled(it)) }
+    } }
+    val receipt = pages.values.any { it }
     val pageConnected by ReceiptService.connected.collectAsState()
     var consent by remember { mutableStateOf<Source?>(null) }
     val allowSms = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -148,19 +152,24 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 sms = it
             }
             if (sms && !smsGranted) TextButton({ consent = Source.Sms }) { Text("可选 · 直接接收银行短信") }
-            Option("微信成功页", if (receipt && pageConnected) "已连接 · 尝试补全商家"
-                else "可选 · 需单独授权无障碍服务", receipt) {
-                if (it && pageConnected) {
-                    settings.set(Source.Receipt, true)
-                    receipt = true
-                } else if (it) consent = Source.Receipt else {
-                    settings.set(Source.Receipt, false)
-                    receipt = false
+            SectionLabel("支付成功页 · 商家补全")
+            pageSources.forEach { source ->
+                val on = pages[source] == true
+                Option(source.title, when {
+                    on && pageConnected -> "已连接 · 保留付款通知浮窗"
+                    on -> "等待系统无障碍授权"
+                    else -> "可选 · 仅尝试提取商家和金额"
+                }, on) {
+                    if (it) consent = source else {
+                        settings.set(source, false)
+                        pages[source] = false
+                    }
                 }
             }
-            if (receipt || pageConnected) TextButton({ consent = Source.Receipt }) {
-                Text(if (pageConnected) "管理系统无障碍授权" else "连接微信成功页")
-            }
+            if (receipt || pageConnected) TextButton({
+                runCatching { context.startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    .onFailure { message = "请从系统无障碍设置中管理小睦账本" }
+            }) { Text(if (pageConnected) "管理系统无障碍授权" else "连接支付成功页") }
             WechatFile(model)
             val reminder = model.reminder
             var remind by remember { mutableStateOf(reminder.enabled) }
@@ -199,10 +208,10 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 TextButton({ ChannelCheck.finish() }) { Text("结束并清除") }
             } else if ((granted && enabled && connected) || (receipt && pageConnected)) {
                 TextButton({
-                    val sources = Source.entries.filter { settings.enabled(it) && (it == Source.Receipt || enabled) }
+                    val sources = Source.entries.filter { settings.enabled(it) && (if (it.isPage) pageConnected else enabled && granted && connected) }
                     if (sources.isEmpty()) message = "请先开启一个支付来源"
                     else { message = null; ChannelCheck.start(sources) }
-                }) { Text("检测真实通知 · 5 分钟") }
+                }) { Text("检测支付页与通知 · 5 分钟") }
             }
             message?.let { Text(it) }
             Spacer(Modifier.height(Section))
@@ -212,19 +221,17 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
         val bank = source == Source.Sms
         AlertDialog(onDismissRequest = { consent = null }, title = { Text(source.title) },
             text = { Text(if (bank) "此权限允许接收所有新短信。仅处理三家银行服务号的扣款格式，不保存短信、卡号或余额。拒绝时继续尝试短信通知。可在系统设置撤权。"
-                else "系统无障碍授权可访问微信界面内容。仅在识别到支付成功与返回商家时尝试读取商家和金额，不截图、不点击。此入口独立于通知开关，关闭后可在系统撤权。") },
+                else "系统无障碍服务可访问界面内容。仅处理已开启的支付应用，检查成功页标识后提取商家和金额。浮窗出现时尝试定位原支付窗口，不截图、不点击。此开关独立于通知，系统授权可随时撤回。") },
             confirmButton = { TextButton({
                 consent = null
                 if (bank) allowSms.launch(android.Manifest.permission.RECEIVE_SMS)
                 else {
-                    if (!pageConnected || receipt) {
-                        settings.set(Source.Receipt, true)
-                        receipt = true
-                    }
-                    runCatching { context.startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    settings.set(source, true)
+                    pages[source] = true
+                    if (!pageConnected) runCatching { context.startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
                         .onFailure { message = "请从系统无障碍设置中管理小睦账本" }
                 }
-            }) { Text("前往授权") } }, dismissButton = { TextButton({ consent = null }) { Text("取消") } })
+            }) { Text(if (!bank && pageConnected) "同意开启" else "前往授权") } }, dismissButton = { TextButton({ consent = null }) { Text("取消") } })
     }
     if (permission) AlertDialog(onDismissRequest = { permission = false },
         title = { Text("通知使用权") },

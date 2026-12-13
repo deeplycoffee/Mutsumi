@@ -26,14 +26,33 @@ object BankText {
 }
 
 object ReceiptText {
-    private val amount = Regex("""[¥￥]\s*([0-9]{1,12}(?:\.[0-9]{1,2})?)""")
-    fun parse(lines: List<String>, time: Long): Payment? {
-        if (lines.size !in 4..12 || lines.first() != "支付成功" || lines.last() != "返回商家") return null
-        val shop = lines[1]
-        if (shop.length !in 1..48 || shop.any { it in "¥￥\n" } || shop.all(Char::isDigit)) return null
-        val value = amount.matchEntire(lines.subList(2, lines.lastIndex).joinToString("")) ?: return null
-        val minor = runCatching { Money.parse(value.groupValues[1]).minor }.getOrNull() ?: return null
-        return PaymentParser.create(Source.Receipt, "page", time, minor, shop)
+    private val money = Regex("""[¥￥]\s*([0-9]{1,12}(?:\.[0-9]{1,2})?)(?![\d.])""")
+    private val delimiters = Regex("""[\n\r，,]+""")
+
+    fun parse(lines: List<String>, time: Long, source: Source = Source.Receipt): Payment? {
+        if (!source.isPage || time <= 0 || lines.size > 48) return null
+        val labels = lines.flatMap { it.split(delimiters) }.map(String::trim).filter(String::isNotEmpty)
+        val start = labels.indexOf("支付成功")
+        if (start < 0 || labels.any { it.contains("支付失败") || it.contains("验证码") }) return null
+        val end = if (source == Source.Receipt) {
+            if (labels.last() !in listOf("完成", "返回商家")) return null
+            labels.lastIndex
+        } else {
+            if ("完成" !in labels) return null
+            labels.indexOfFirst { it.startsWith("付款方式") }
+        }
+        if (end <= start + 1) return null
+        val section = labels.subList(start + 1, end).joinToString(" ")
+        val amounts = money.findAll(section).toList()
+        if (amounts.size !in 1..2 || (source == Source.Receipt && amounts.size != 1)) return null
+        val values = amounts.map {
+            runCatching { Money.parse(it.groupValues[1]).minor }.getOrNull() ?: return null
+        }
+        if (values.distinct().size != 1) return null
+        val shop = section.replace(money, "").trim().removePrefix("收款方").trimStart(' ', '：', ':')
+        if (shop.length !in 1..48 || shop.none(Char::isLetter) ||
+            listOf("¥","￥","积分","付款方式","储蓄卡","银行卡","信用卡","领取","优惠","返回商家","完成","支付成功").any(shop::contains)) return null
+        return PaymentParser.create(source, "page", time, values.first(), shop)
     }
 }
 

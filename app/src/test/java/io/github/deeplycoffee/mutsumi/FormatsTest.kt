@@ -39,6 +39,28 @@ class FormatsTest {
         assertNull(ReceiptText.parse(list + "消息", 1))
     }
 
+    @Test fun wechatDoneAndEmbeddedLabels() {
+        val receipt = ReceiptText.parse(listOf("微信支付", "支付成功", "雨窗书屋", "￥", "1.00", "完成"), 1)!!
+        assertEquals("雨窗书屋", receipt.merchant)
+        assertEquals(100L, receipt.minor)
+        assertEquals(receipt, ReceiptText.parse(listOf("支付成功\n雨窗书屋\n￥1.00", "完成"), 1))
+        assertNull(ReceiptText.parse(listOf("支付失败", "雨窗书屋", "￥1", "完成"), 1))
+        assertNull(ReceiptText.parse(listOf("支付成功", "雨窗书屋", "￥1", "￥2", "完成"), 1))
+    }
+
+    @Test fun alipayUsesOnlyPaymentSection() {
+        val lines = listOf("完成", "支付成功", "¥", "0.01", "测试平台商户", "￥0.01",
+            "付款方式", "测试银行储蓄卡(0000)", "+10支付宝积分", "立即领取", "完成")
+        val result = ReceiptText.parse(lines, 1, Source.AlipayReceipt)!!
+        assertEquals(1L, result.minor)
+        assertEquals("测试平台商户", result.merchant)
+        assertEquals(Source.AlipayReceipt, result.source)
+        assertNull(ReceiptText.parse(lines - "付款方式", 1, Source.AlipayReceipt))
+        assertNull(ReceiptText.parse(lines - "测试平台商户", 1, Source.AlipayReceipt))
+        assertNull(ReceiptText.parse(lines.map { it.replace("￥0.01", "￥3") }, 1, Source.AlipayReceipt))
+        assertNull(ReceiptText.parse(lines, 1))
+    }
+
     @Test fun xlsxPreservesOrderAndSkipsTransfers() {
         val names = "交易时间 交易类型 交易对方 商品 收/支 金额(元) 支付方式 当前状态 交易单号".split(" ")
         val data = listOf("45000.5","商户消费","测试食堂","商品","支出","28.00","零钱","支付成功","123456789012345678901234567890")

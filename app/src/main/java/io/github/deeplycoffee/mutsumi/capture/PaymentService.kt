@@ -27,7 +27,7 @@ class CaptureSettings(private val context: Context) {
     fun enabled(source: Source? = null) = prefs.getBoolean(source?.name ?: "enabled", false)
     fun set(source: Source?, value: Boolean) {
         prefs.edit { putBoolean(source?.name ?: "enabled", value) }
-        if (value && source != Source.Receipt && granted() && !PaymentService.connected.value)
+        if (value && source?.isPage != true && granted() && !PaymentService.connected.value)
             NotificationListenerService.requestRebind(component)
     }
     fun missed() = prefs.getBoolean("gap", false)
@@ -42,7 +42,7 @@ object ChannelCheck {
 
     fun start(sources: List<Source>) {
         deadline = android.os.SystemClock.elapsedRealtime() + 300_000
-        status.value = sources.associateWith { "等待通知" }
+        status.value = sources.associateWith { if (it.isPage) "等待支付页" else "等待通知" }
     }
 
     fun finish() { status.value = emptyMap() }
@@ -51,6 +51,11 @@ object ChannelCheck {
 
     fun record(source: Source, outcome: String) {
         if (source !in status.value || expired() || status.value[source] == "已匹配模板") return
+        if (source.isPage) {
+            val stages = listOf("等待支付页", "收到应用事件", "未取得对应窗口", "已取得窗口 · 未见支付成功",
+                "已见支付成功 · 缺少确认控件", "已见成功页 · 未匹配版式", "已匹配模板")
+            if (stages.indexOf(outcome) <= stages.indexOf(status.value[source])) return
+        }
         status.value = status.value + (source to outcome)
     }
 }
@@ -119,7 +124,7 @@ internal suspend fun Context.saveCapture(payment: Payment) {
     check(getSystemService(UserManager::class.java).isUserUnlocked)
     val settings = CaptureSettings(this)
     if (!settings.enabled(payment.source)) return
-    if (payment.source != Source.Receipt && (!settings.enabled() || !settings.granted())) return
+    if (!payment.source.isPage && (!settings.enabled() || !settings.granted())) return
     (applicationContext as BookApplication).database.receive(payment)?.let { row ->
         runCatching { Reminder(this).post(row.id) }
     }

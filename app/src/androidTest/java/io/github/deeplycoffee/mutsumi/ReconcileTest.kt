@@ -84,6 +84,22 @@ class ReconcileTest {
         assertFalse(resolve(page, amount, "wechat", "food", false))
     }
 
+    @Test fun delayedBankTextCanBeLinkedToAlipayPage() = scenario {
+        val page = requireNotNull(receive(ReceiptText.parse(
+            listOf("完成", "支付成功", "￥28.00", "测试商户", "¥28.00", "付款方式", "测试银行(0000)", "完成"),
+            start, Source.AlipayReceipt)!!))
+        val bank = requireNotNull(receive(BankText.parse("95566",
+            "您的借记卡账户0000，于1月31日网上支付支取人民币28.00元,交易后余额999.00【中国银行】",
+            start + 90000)!!))
+        assertEquals(page, inbox().related(bank.id).first().single())
+        assertTrue(resolve(bank, amount, "bank", null, false, paired = page))
+        val id = inbox().find(page.id)!!.entryId!!
+        assertEquals(2, inbox().linked(id))
+        assertEquals(-2800L, entries().balance("bank", "CNY"))
+        assertEquals(0L, entries().balance("alipay", "CNY"))
+        assertFalse(entries().find(id)!!.note.contains("0000"))
+    }
+
     @Test fun separateUndoMergeAndRefund() = scenario {
         val first = event(coffee)
         val bank = event(coffee, Source.Bank, 60000)

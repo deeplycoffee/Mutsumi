@@ -9,7 +9,10 @@ enum class Source(val appId: String, val title: String, val account: String) {
     Alipay("com.eg.android.AlipayGphone", "支付宝", "alipay"),
     Bank("cmb.pb", "招商银行", "bank"),
     Sms("bank-sms", "银行短信", "bank"),
-    Receipt("wechat-page", "微信成功页", "wechat")
+    Receipt("wechat-page", "微信成功页", "wechat"),
+    AlipayReceipt("alipay-page", "支付宝成功页", "alipay");
+
+    val isPage get() = this == Receipt || this == AlipayReceipt
 }
 
 data class Payment(val id: String, val source: Source, val time: Long, val zone: String,
