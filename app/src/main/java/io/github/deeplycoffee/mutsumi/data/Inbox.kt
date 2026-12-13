@@ -32,6 +32,7 @@ private const val RELATED = """e.book='personal' AND e.currency='CNY' AND e.void
     AND e.kind=CASE WHEN c.refund THEN 'REFUND' WHEN c.income THEN 'INCOME' ELSE 'EXPENSE' END
     AND ((e.createdAt BETWEEN c.time-120000 AND c.time+120000
     AND (e.dated=0 OR e.bookDate=date(e.createdAt/1000,'unixepoch','localtime')))
+    OR (e.id LIKE 'cycle-%' AND e.bookDate=date(c.time/1000,'unixepoch','localtime'))
     OR (c.batch IS NOT NULL AND e.dated=1 AND e.bookDate=date(c.time/1000,'unixepoch','+8 hours')) )
     AND NOT EXISTS (SELECT 1 FROM candidate x WHERE x.entryId=e.id
         AND x.source=c.source AND x.orderId<>c.orderId)"""
@@ -49,6 +50,11 @@ interface Inbox {
     @Query("""SELECT * FROM candidate WHERE state='待确认' AND batch IS NULL AND refund=0 AND income=0 AND minor IS NOT NULL
         ORDER BY received DESC, time DESC, id DESC LIMIT 1""")
     fun latestLive(): Flow<Candidate?>
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM candidate p JOIN candidate c ON c.id=:id
+        WHERE p.id<>c.id AND p.state='待确认' AND p.refund=0 AND p.income=0
+        AND p.minor=c.minor AND p.time BETWEEN c.time-120000 AND c.time+120000)""")
+    suspend fun hasConflict(id: String): Boolean
 
     @Query("""SELECT EXISTS(SELECT 1 FROM candidate p JOIN candidate c ON c.id=:id
         WHERE p.id<>c.id AND p.state='待确认' AND p.refund=0 AND p.income=0

@@ -92,7 +92,8 @@ private val monthlyCycles = setOf(Cycle.MONTH, Cycle.WORKDAY, Cycle.WEEKEND)
 
 data class Snapshot(val rows: List<Line>, val plans: List<Plan>, val trend: List<MonthPoint>,
     val calendar: BillingCalendar = BillingCalendar(),
-    val spend: List<Spend> = rows.filter { it.role == Role.EXPENSE }.map { Spend(it.date, it.groupId, it.amount) }
+    val spend: List<Spend> = rows.filter { it.role == Role.EXPENSE }.map { Spend(it.date, it.groupId, it.amount) },
+    val bills: List<Recurring> = emptyList()
 ) {
 
     fun budgets(day: LocalDate): List<Allowance> {
@@ -122,7 +123,7 @@ fun BookDatabase.insights(span: Span, previous: Span? = null, summaryOnly: Boole
     val start = minOf(Span.week(span.start).start, previous?.start ?: span.start)
     val end = Span.week(span.end).end
     val last = calendar.monthOf(span.end)
-    return invalidationTracker.createFlow("entry","posting","budget","plan","candidate").map {
+    return invalidationTracker.createFlow("entry","posting","budget","plan","candidate","recurring").map {
         withTransaction {
             val dao = insights()
             val totals = listOf(last.minusMonths(1), last).mapNotNull { month ->
@@ -141,7 +142,8 @@ fun BookDatabase.insights(span: Span, previous: Span? = null, summaryOnly: Boole
             val limits = totals + dao.plans(book,currency)
             if (summaryOnly) {
                 val days = if (limits.isEmpty()) emptyList() else dao.daily(book,currency,start.toString(), end.toString())
-                Snapshot(emptyList(),limits,series,calendar,days.map { Spend(LocalDate.parse(it.day),it.category,it.minor) })
+                Snapshot(emptyList(),limits,series,calendar,days.map { Spend(LocalDate.parse(it.day),it.category,it.minor) },
+                    recurring().list(book,currency))
             } else Snapshot(dao.lines(book,currency,start.toString(), end.toString()), limits, series, calendar)
         }
     }.flowOn(Dispatchers.IO)

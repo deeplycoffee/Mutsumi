@@ -26,16 +26,31 @@ internal val cycles = mapOf(Cycle.MONTH to "每月", Cycle.WORKDAY to "工作日
 private fun balance(left: Long) = if (left < 0) "超出 " + funds(-left,false) else "余 " + funds(left,false)
 
 @Composable
-internal fun HomeLimits(model: BookModel, month: YearMonth) {
+internal fun HomeLimits(model: BookModel, month: YearMonth, open: (Boolean) -> Unit) {
     WithInsights(model, model.calendar.span(month), summaryOnly = true) { data ->
-        val (today, near) = remember(data) { data.homeLimits(LocalDate.now()) }
-        if (today != null || near != null) {
+        val day = LocalDate.now()
+        val items = data.bills
+        val guide = remember(data,items,day) { data.guide(day,items) }
+        val due = items.count { it.date <= day }
+        val colors = MaterialTheme.colorScheme
+        val hint = guide.warning.takeIf { model.budgetHints }
+        if (due > 0 || guide.daily != null || guide.average != null || hint != null) {
             Column(Modifier.padding(horizontal = Margin).fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainer,MaterialTheme.shapes.medium).padding(12.dp)) {
-                if (today != null) Text("今日" + balance(today),style = MaterialTheme.typography.bodyMedium)
-                if (near != null) Text(model.categoryName(near.category) + " · " + cycles[near.cycle] + "  " + balance(near.left),
-                    color = if (near.left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                .background(colors.surfaceContainer,MaterialTheme.shapes.large).clickable { open(due > 0) }.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                guide.average?.let {
+                    Text("日均可用  " + funds(it,false), style = MaterialTheme.typography.titleMedium,color = colors.primary)
+                    Text("含今天剩 ${guide.days} 天" + if (guide.reserved > 0) "  ·  已预留 " + funds(guide.reserved,false) else "",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+                guide.daily?.let { Text("今日限额 · " + balance(it),style = MaterialTheme.typography.bodyMedium) }
+                if (hint != null) {
+                    Text(model.categoryName(hint.category) + " · " + cycles[hint.cycle] + "  " + balance(hint.left),
+                        color = if (hint.left < 0) colors.error else colors.primary,style = MaterialTheme.typography.bodyMedium)
+                }
+                if (model.budgetHints && guide.earlyDays > 0) Text("按当前进度，预计提前 ${guide.earlyDays} 天用完预算",
                     style = MaterialTheme.typography.bodyMedium)
+                if (due > 0) Text("周期账单  ·  $due 笔待处理  ›",color = colors.primary)
             }
         }
     }
@@ -43,6 +58,11 @@ internal fun HomeLimits(model: BookModel, month: YearMonth) {
 
 @Composable
 internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, close: () -> Unit) {
+    var schedules by rememberSaveable { mutableStateOf(false) }
+    if (schedules) {
+        BillPage(model,"本月预算") { schedules = false }
+        return
+    }
     val calendar = model.calendar
     var date by rememberSaveable(calendar) {
         mutableStateOf((LocalDate.now().takeIf { it in calendar.span(initial) } ?: calendar.start(initial)).toString())
@@ -98,6 +118,13 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                     TextButton({ editLimit(total) }) { Text("月上限 ${funds(total.cap,false)}  ·  调整") }
                 } else {
                     BudgetIntro { editing = Plan("", Cycle.MONTH, calendar.anchor(Cycle.MONTH,day), null) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ schedules = true }) { Text("周期账单  ›") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton({ model.showHints(!model.budgetHints) }) {
+                        Text(if (model.budgetHints) "首页预警 · 开" else "首页预警 · 关")
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("添加限制", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

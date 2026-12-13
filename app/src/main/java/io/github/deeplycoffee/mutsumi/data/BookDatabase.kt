@@ -82,8 +82,9 @@ interface Entries {
 }
 
 @Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class, Candidate::class, MerchantRule::class,
-    Decision::class, EventLink::class, QuickTemplate::class, Plan::class, Book::class], version = 10, exportSchema = true)
+    Decision::class, EventLink::class, QuickTemplate::class, Plan::class, Book::class, Recurring::class], version = 11, exportSchema = true)
 abstract class BookDatabase : RoomDatabase() {
+    abstract fun recurring(): RecurringDao
     abstract fun books(): Books
     abstract fun insights(): Insights
     abstract fun entries(): Entries
@@ -99,7 +100,8 @@ abstract class BookDatabase : RoomDatabase() {
             return Room.databaseBuilder(context.applicationContext, BookDatabase::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(secret))
                 .addMigrations(upgradeToMonthly(context, name), upgradeToQuickEntry(context, name), upgradeToHistory(context, name), upgradeToInbox(context, name),
-                    upgradeToDecisions(context, name), upgradeToImports(context, name), upgradeToPlans(context, name), upgradeToBooks(context, name), upgradeToExchange(context, name))
+                    upgradeToDecisions(context, name), upgradeToImports(context, name), upgradeToPlans(context, name), upgradeToBooks(context, name), upgradeToExchange(context, name),
+                    upgradeToRecurring(context, name))
                 .addCallback(object : Callback() {
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         seedChoices(db)

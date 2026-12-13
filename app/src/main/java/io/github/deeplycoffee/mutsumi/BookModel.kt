@@ -191,6 +191,36 @@ class BookModel(application: Application) : AndroidViewModel(application) {
 
     var choices by mutableStateOf(defaults)
         private set
+    var budgetHints by mutableStateOf(preferences.getBoolean("budgetHints",true))
+        private set
+
+    fun showHints(value: Boolean) {
+        budgetHints = value
+        preferences.edit().putBoolean("budgetHints",value).apply()
+    }
+
+    fun checkBills() {
+        viewModelScope.launch {
+            if (withContext(Dispatchers.IO) { runCatching { app.refreshBills() }.getOrDefault(false) })
+                invalidateHistory()
+        }
+    }
+
+    fun bills(scope: BookScope) = flow {
+        emitAll(app.database.recurring().observe(scope.book,scope.currency))
+    }.flowOn(Dispatchers.IO)
+
+    suspend fun changeBill(item: Recurring, action: BillAction? = null, amount: Long = item.minor) {
+        require(!display.privateMode && selection == BookScope(item.book,item.currency))
+        withContext(Dispatchers.IO) {
+            val today = java.time.LocalDate.now()
+            if (action == null) app.database.addBill(item,today)
+            else app.database.processBill(item,action,today,amount)
+            runCatching { app.refreshBills() }
+        }
+        invalidateHistory()
+    }
+
     fun position() = flow {
         val today = java.time.LocalDate.now()
         val rule = calendar

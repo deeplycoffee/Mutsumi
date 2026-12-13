@@ -28,6 +28,11 @@ class BookApplication : Application() {
 class MainActivity : ComponentActivity() {
     private val model by viewModels<BookModel>()
 
+    override fun onResume() {
+        super.onResume()
+        model.checkBills()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         openReview(intent)

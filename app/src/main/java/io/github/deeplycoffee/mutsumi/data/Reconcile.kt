@@ -21,7 +21,10 @@ suspend fun BookDatabase.receive(payment: Payment, now: Long = System.currentTim
         val bound = old.copy(orderId = old.orderId ?: payment.orderId)
         val updated = if (old.state != "待确认") bound else bound.copy(
             minor = old.minor ?: payment.minor, merchant = old.merchant ?: payment.merchant)
-        if (old != updated) queue.update(updated)
+        if (old != updated) {
+            queue.update(updated)
+            if (updated.state == "待确认" && updated.revision == 0) matchBill(updated)
+        }
         return@withTransaction null
     }
     val category = suggestedCategory(payment.merchant)
@@ -31,7 +34,7 @@ suspend fun BookDatabase.receive(payment: Payment, now: Long = System.currentTim
         payment.minor, payment.merchant, payment.version, category, refund = payment.refund, orderId = payment.orderId)
     queue.link(EventLink(payment.eventId, row.id))
     check(queue.insert(row) != -1L)
-    row
+    if (matchBill(row)) null else row
 }
 
 internal suspend fun BookDatabase.suggestedCategory(shop: String?): String? =
@@ -76,7 +79,6 @@ suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String
     }
     require(amount.currency == "CNY")
     if (queue.matchIds(row.id, amount.minor) != compared) return@withTransaction false
-    val id = "notice-${row.id}-${row.revision}"
     if (paired != null) {
         if (!queue.current(paired) || row.id == paired.id || row.refund || paired.refund || row.income != paired.income ||
             row.minor != amount.minor || paired.minor != amount.minor ||
@@ -88,6 +90,9 @@ suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String
     require(manual == null || (!row.refund && manual.length <= 80 && manual.none(Char::isISOControl)))
     val merchant = if (enteredShop == null) row.merchant ?: paired?.merchant else manual
     val note = listOfNotNull(merchant, row.source.title, paired?.source?.title).distinct().joinToString(" · ")
+    val bill = if (row.refund || row.income || row.batch != null) null
+        else dueExpense(row.localTime.toLocalDate().toString(),amount.minor,account,merchant)
+    val id = bill?.request()?.id ?: "notice-${row.id}-${row.revision}"
     val request = if (row.refund) {
         val original = requireNotNull(originalId?.let { entries().find(it) })
         require(original.bookDate <= row.localTime.toLocalDate().toString())
@@ -95,6 +100,7 @@ suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String
     } else Request(id, if (row.income) Kind.INCOME else Kind.EXPENSE, amount, account, category = category, note = note)
     check(LedgerWriter(this) { row.localTime }.save(request))
     queue.decide(row.copy(minor = amount.minor, merchant = merchant, category = category), if (compared.isEmpty()) "已确认" else "分别保留", id)
+    if (bill != null) recurring().update(bill.next())
     if (paired != null) queue.decide(paired, "已合并", id)
     if (!row.refund && !row.income && rememberShop && merchant != null && category != null)
         queue.put(MerchantRule(merchant, category))

@@ -52,6 +52,11 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
     val calendar = model.calendar
     val current = calendar.monthOf(java.time.LocalDate.now())
     var selected by rememberSaveable(calendar) { mutableStateOf(current.toString()) }
+    var bills by rememberSaveable { mutableStateOf(false) }
+    if (bills && !model.display.privateMode) {
+        BillPage(model,"总览") { bills = false }
+        return
+    }
     var planning by rememberSaveable { mutableStateOf(false) }
     if (planning && !model.display.privateMode) {
         BackHandler { planning = false }
@@ -105,7 +110,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                         BudgetMeter(data.totals, display.privateMode) {
                             planning = !display.privateMode
                         }
-                        if (!display.privateMode && month == current) HomeLimits(model, month)
+                        if (!display.privateMode && month == current) HomeLimits(model, month) { due -> if (due) bills = true else planning = true }
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

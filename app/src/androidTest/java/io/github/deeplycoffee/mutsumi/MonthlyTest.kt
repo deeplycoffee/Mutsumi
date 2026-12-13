@@ -1,6 +1,8 @@
 package io.github.deeplycoffee.mutsumi
 
 import androidx.room.withTransaction
+import io.github.deeplycoffee.mutsumi.capture.Payment
+import io.github.deeplycoffee.mutsumi.capture.Source
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.deeplycoffee.mutsumi.data.*
 import io.github.deeplycoffee.mutsumi.ledger.*
@@ -31,6 +33,82 @@ class MonthlyTest {
 
     private fun writer(db: BookDatabase, date: String) = LedgerWriter(db) {
         ZonedDateTime.parse("${date}T12:00:00+08:00[Asia/Hong_Kong]")
+    }
+
+    private val rent = Recurring("rent","personal","CNY","公寓",20000,"bank","daily",false,
+        BillMode.REMIND,20,"2026-12-20")
+
+    @Test fun cycleCatchesUpWithoutDriftingOrReplaying() = fixture { db ->
+        val item = rent.copy(mode = BillMode.AUTO,anchor = 31,due = "2024-01-31")
+        db.addBill(item,item.date)
+        repeat(2) { db.runBills(LocalDate.parse("2024-03-31")) }
+        assertEquals("2024-04-30",db.recurring().find(item.id)!!.due)
+        for (date in listOf("2024-01-31","2024-02-29","2024-03-31"))
+            assertEquals(date,db.entries().find("cycle-rent-$date")!!.bookDate)
+        assertEquals(-60000L,db.entries().balance("bank","CNY"))
+        assertTrue(runCatching { db.processBill(item,BillAction.POST,item.date) }.isFailure)
+        assertEquals("2027-01-19",rent.copy(anchor = 0).next().due)
+    }
+
+    @Test fun reserveThenPostOrSkipOnce() = fixture { db ->
+        db.months().put(Budget("personal","CNY",dec.toString(),126800))
+        db.addBill(rent,rent.date)
+        db.addBill(rent.copy(id = "pay",income = true,category = "salary"),rent.date)
+        db.runBills(rent.date)
+        suspend fun guide(): DailyGuide {
+            val data = db.insights(Span.month(rent.date),summaryOnly = true).first()
+            return data.guide(rent.date,data.bills)
+        }
+        assertEquals(8900L,guide().average)
+        assertEquals(0L,db.entries().balance("bank","CNY"))
+        db.processBill(rent,BillAction.POST,rent.date)
+        assertEquals(8900L,guide().average)
+        assertEquals(0L,guide().reserved)
+        db.processBill(rent.next(),BillAction.SKIP,rent.next().date)
+        assertEquals(-20000L,db.entries().balance("bank","CNY"))
+        db.months().put(Budget("personal","CNY",dec.toString(),10000))
+        assertEquals(0L,guide().average)
+        assertNotNull(guide().warning)
+        db.processBill(rent.next().next(),BillAction.STOP,rent.next().next().date)
+        assertNull(db.recurring().find(rent.id))
+    }
+
+    @Test fun onlyExactDebitConsumesSchedule() = fixture { db ->
+        val item = rent.copy(mode = BillMode.MATCH)
+        db.addBill(item,item.date)
+        val time = ZonedDateTime.parse("2026-12-20T12:00:00+08:00[Asia/Hong_Kong]").toInstant().toEpochMilli()
+        val payment = Payment("scheduled",Source.Sms,time,"Asia/Hong_Kong",20000,null)
+        assertNotNull(db.receive(payment,time))
+        assertEquals(item,db.recurring().find(item.id))
+        repeat(2) { assertNull(db.receive(payment.copy(merchant = "公寓"),time)) }
+        assertEquals(item.next(),db.recurring().find(item.id))
+        assertEquals("已确认",db.inbox().find(payment.id)!!.state)
+        assertEquals(-20000L,db.entries().balance("bank","CNY"))
+    }
+
+    @Test fun ambiguousMerchantAndSameDayDuplicatesRequireReview() = fixture { db ->
+        val bill = rent.copy(mode = BillMode.MATCH)
+        db.addBill(bill,bill.date)
+        db.addBill(bill.copy(id = "second"),bill.date)
+        val time = ZonedDateTime.parse("2026-12-20T12:00:00+08:00[Asia/Hong_Kong]").toInstant().toEpochMilli()
+        val row = db.receive(Payment("two",Source.Sms,time,"Asia/Hong_Kong",20000,"公寓"),time)
+        assertEquals("待确认",row?.state)
+        assertEquals(0L,db.entries().balance("bank","CNY"))
+        db.processBill(bill,BillAction.POST,bill.date)
+        assertTrue(runCatching { db.processBill(bill.copy(id = "second"),BillAction.POST,bill.date) }.isFailure)
+        assertEquals(-20000L,db.entries().balance("bank","CNY"))
+    }
+
+    @Test fun delayedReminderCannotQuickPostOverAutomaticBill() = fixture { db ->
+        val item = rent.copy(mode = BillMode.AUTO)
+        db.addBill(item,item.date)
+        db.runBills(item.date)
+        val time = item.date.atTime(21,0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val row = requireNotNull(db.receive(Payment("delayed",Source.Sms,time,java.time.ZoneId.systemDefault().id,20000,null),time))
+        val id = db.inbox().matchIds(row.id,20000).single()
+        assertNull(db.quickPost(row,"daily"))
+        assertTrue(db.merge(row,id))
+        assertEquals(-20000L,db.entries().balance("bank","CNY"))
     }
 
     @Test fun actualReceiptsArePairedAndOnlyFeeIsSpent() = fixture { db ->

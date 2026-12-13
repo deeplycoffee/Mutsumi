@@ -112,3 +112,7 @@ BookScope 绑定账本 ID 和币种。BookModel 在切换时清理分页与日�
 ## M11.3 账户与转账
 
 Choices.changes 在数据库压缩历史，Position 按 BillingCalendar 累计六期。BookModel 在 IO 上订阅，Catalog 展示，PositionCard 只管理选中点。HistoryDao 月历和分页共用筛选表达式。Ledger.plan 标记到账币种，LedgerWriter 按币种分配分录，无新增依赖。
+
+## M11.4 周期处理
+
+data/Recurring.kt 管理日期、作用域和事务。BillJob 使用 Android JobScheduler 在存在计划时约每六小时检查，MainActivity 恢复时补查。无常驻进程、无新库。系统重启或强停后需再次打开小睦以恢复调度。通知渠道 due_bills 只发通用提示。首页从同一 Room 快照获取汇总与预留，避免记账时临时重复抵扣。

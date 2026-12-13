@@ -138,3 +138,13 @@ internal fun upgradeToExchange(context: Context, name: String) = object : Migrat
         db.execSQL("ALTER TABLE entry ADD COLUMN incoming INTEGER NOT NULL DEFAULT 0")
     }
 }
+
+internal fun upgradeToRecurring(context: Context, name: String) = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        if (db.version == 10) snapshot(context, name, 10)
+        db.execSQL("""CREATE TABLE recurring (
+            id TEXT NOT NULL PRIMARY KEY, book TEXT NOT NULL, currency TEXT NOT NULL,
+            title TEXT NOT NULL, minor INTEGER NOT NULL, account TEXT NOT NULL, category TEXT,
+            income INTEGER NOT NULL, mode TEXT NOT NULL, anchor INTEGER NOT NULL, due TEXT NOT NULL)""")
+    }
+}

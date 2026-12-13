@@ -34,8 +34,32 @@ fun Snapshot.details(limit: Allowance) = rows.filter {
     it.role == Role.EXPENSE && it.date in limit.span && (limit.category.isEmpty() || it.groupId == limit.category)
 }
 
-fun Snapshot.homeLimits(day: LocalDate): Pair<Long?, Allowance?> {
-    val closest = budgets(day).filter { it.category.isNotEmpty() || it.span.days == 7 }
-        .maxByOrNull { it.pressure }
-    return dailyLeft(day) to closest
+data class DailyGuide(
+    val reserved: Long, val days: Int, val average: Long?, val daily: Long?,
+    val warning: Allowance?, val earlyDays: Int
+)
+
+fun Snapshot.guide(day: LocalDate, bills: List<Recurring>): DailyGuide {
+    val period = calendar.periodOf(day)
+    val days = Span(day,period.end).days
+    val limits = budgets(day)
+    val month = limits.find { it.category.isEmpty() && it.cycle == Cycle.MONTH }
+    val daily = limits.find { it.category.isEmpty() && it.span.days == 1 }
+    val warning = limits.filter { it.pressure >= .8 }.maxByOrNull { it.pressure }
+    var reserved = 0L
+    for (bill in bills) {
+        if (bill.income) continue
+        var next = bill
+        while (next.date <= period.end) {
+            if (next.date in period) reserved += next.minor.coerceAtMost(Long.MAX_VALUE - reserved)
+            next = next.next()
+        }
+    }
+    val available = month?.let { (it.left.coerceAtLeast(0) - reserved).coerceAtLeast(0) }
+    val elapsed = period.days - days + 1
+    val early = if (month != null && month.used > 0 && month.left > 0 && elapsed >= 3) {
+        val fundedDays = (month.cap.toDouble() / month.used * elapsed).toInt()
+        (period.days - fundedDays).coerceAtLeast(0)
+    } else 0
+    return DailyGuide(reserved,days,available?.div(days),daily?.left,warning,early)
 }
