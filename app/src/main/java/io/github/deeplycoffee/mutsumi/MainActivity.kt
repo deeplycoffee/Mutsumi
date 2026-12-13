@@ -21,6 +21,7 @@ class BookApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         applyPendingRestore()
+        observeWidget()
         // Retire only the two known cache files from the previous build.
         val old = cacheDir.resolve("ocr-v1")
         old.resolve("tessdata/chi_sim.traineddata").delete()
@@ -64,8 +65,7 @@ class BookApplication : Application() {
             }
             DatabaseKey(this,"book.db").install(File(stage,"key").readBytes())
             val validation = BookDatabase.open(this)
-            validation.openHelper.writableDatabase
-            validation.close()
+            try { validation.openHelper.writableDatabase } finally { validation.close() }
             DatabaseArchive.applyPreferences(this,File(stage,"preferences"))
             stage.deleteRecursively()
             old.deleteRecursively()
@@ -90,26 +90,42 @@ class BookApplication : Application() {
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<BookModel>()
+    private var leftAt: Long? = null
+    private var verified = false
     private var askingForUnlock = false
     private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         askingForUnlock = false
         if (result.resultCode == RESULT_OK) {
-            getSharedPreferences("display", 0).edit()
-                .putLong("lock_grace_until", android.os.SystemClock.elapsedRealtime() + model.appLockTimeout.coerceAtLeast(2_000L)).apply()
+            verified = true
+            leftAt = null
+            window.decorView.visibility = android.view.View.VISIBLE
         } else finish()
+    }
+
+    override fun onPause() {
+        if (model.appLockEnabled && !askingForUnlock) {
+            leftAt = android.os.SystemClock.elapsedRealtime()
+            window.decorView.visibility = android.view.View.INVISIBLE
+        }
+        super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        if (model.appLockEnabled && !askingForUnlock &&
-            android.os.SystemClock.elapsedRealtime() > getSharedPreferences("display", 0).getLong("lock_grace_until", 0L)) {
+        if (askingForUnlock || isFinishing) return
+        val expired = leftAt?.let { android.os.SystemClock.elapsedRealtime() - it >= model.appLockTimeout } == true
+        if (model.appLockEnabled && (!verified || expired)) {
+            window.decorView.visibility = android.view.View.INVISIBLE
             val keyguard = getSystemService(android.app.KeyguardManager::class.java)
             val prompt = keyguard?.createConfirmDeviceCredentialIntent("解锁小睦账本", "请验证设备身份以查看账本")
             if (prompt == null) finish() else {
                 askingForUnlock = true
                 unlock.launch(prompt)
             }
+            return
         }
+        verified = true
+        window.decorView.visibility = android.view.View.VISIBLE
         model.checkBills()
     }
 
@@ -119,6 +135,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openReview(intent: android.content.Intent) {
+        when (intent.action) {
+            BookWidget.ADD -> if (!model.editing && model.reviewId == null) model.edit(true)
+            BookWidget.INBOX -> if (!model.editing) model.reviewId = "widget"
+        }
         if (intent.action == android.content.Intent.ACTION_SEND && !model.display.privateMode) {
             @Suppress("DEPRECATION")
             val uri = runCatching { intent.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM) }.getOrNull()

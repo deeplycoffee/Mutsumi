@@ -59,7 +59,7 @@ internal fun BillPage(model: BookModel, parent: String, close: () -> Unit) {
         }
         LazyColumn(contentPadding = PaddingValues(Margin),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(CoverInk,Peacock)),
+                Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(sceneInk,sceneAccent)),
                     MaterialTheme.shapes.extraLarge)) {
                     Canvas(Modifier.matchParentSize()) {
                         val center = Offset(size.width * .85f,size.height * .32f)
@@ -75,7 +75,7 @@ internal fun BillPage(model: BookModel, parent: String, close: () -> Unit) {
                             else -> "下次  ·  ${first.due}"
                         },color = Color.White,style = MaterialTheme.typography.titleLarge)
                         Text("本期未记的固定支出会先从日均可用中预留。",color = Color.White,style = MaterialTheme.typography.bodyMedium)
-                        if (first == null) Button({ adding = true },colors = ButtonDefaults.buttonColors(Amber,CoverInk)) {
+                        if (first == null) Button({ adding = true },colors = ButtonDefaults.buttonColors(Amber,sceneInk)) {
                             Text("添加第一笔")
                         }
                     }

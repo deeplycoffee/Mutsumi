@@ -49,7 +49,7 @@ internal fun EntryTools(model: BookModel, close: () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = Margin).imePadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (model.display.artwork) {
+            if (model.display.artwork && model.display.company > 0) {
                 Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CoverInk)) {
                     Image(painterResource(R.drawable.rain), null, Modifier.matchParentSize(),
                         alignment = Alignment.CenterEnd, contentScale = ContentScale.Crop)

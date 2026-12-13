@@ -197,6 +197,10 @@ internal fun History(
                         }
                     }
                 }
+                if (!selecting && !searching && !filter.active && display.company > 0 &&
+                    (display.chibi || display.dialogue) && (display.company > 1 || month == calendar.monthOf(today))) {
+                    item(key = "companion") { HistoryCompanion(model,scroll) }
+                }
                 if (filter.active || selectedDate != null && mode != "周历") item {
                     Row(Modifier.padding(horizontal = Margin), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (selectedDate != null && mode != "周历") selectedDate.orEmpty() else "已应用筛选", Modifier.weight(1f), color = colors.onSurfaceVariant,
@@ -278,9 +282,7 @@ internal fun History(
                             else if (!display.privateMode && !selecting && entry.kind == Kind.EXPENSE) ({ refund = entry }) else null)
                     }
                 }
-                if (display.artwork && entries.isNotEmpty() && !model.historyHasMore && !selecting) item {
-                    Peek()
-                }
+
                 if (model.historyHasMore) item(key = "more") {
                     TextButton(onClick = { model.loadHistory(filter, append = true) },
                         Modifier.fillMaxWidth().padding(vertical = 10.dp), enabled = !model.historyLoading) {

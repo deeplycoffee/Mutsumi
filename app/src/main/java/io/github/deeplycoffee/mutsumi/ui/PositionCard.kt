@@ -19,7 +19,7 @@ internal fun PositionCard(data: Position, currency: String) {
     val points = data.trend.values.toList()
     val months = data.trend.keys.toList()
     Column(Modifier.padding(horizontal = Margin,vertical = 6.dp).fillMaxWidth()
-        .background(Brush.linearGradient(listOf(CoverInk,Peacock)),MaterialTheme.shapes.extraLarge).padding(16.dp)) {
+        .background(Brush.linearGradient(listOf(sceneInk,sceneAccent)),MaterialTheme.shapes.extraLarge).padding(16.dp)) {
         Text(if (selected == 5) "当前净额  ·  $currency" else "${months[selected]} 期末净额  ·  $currency",color = Color.White)
         Text(funds(points[selected],false),style = AmountStyle.copy(fontSize = 28.sp),color = Color.White)
         Canvas(Modifier.fillMaxWidth().height(64.dp).pointerInput(data) {

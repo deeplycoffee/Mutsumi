@@ -36,12 +36,14 @@ internal fun Cover(artwork: Boolean, compact: Boolean = false, content: @Composa
         compact -> if (roomy()) 184.dp else 148.dp
         else -> height
     }
-    Box(Modifier.fillMaxWidth().heightIn(min = minHeight).background(CoverInk),
+    Box(Modifier.fillMaxWidth().heightIn(min = minHeight).background(sceneInk),
         contentAlignment = Alignment.CenterStart
     ) {
         if (artwork) {
             Image(painterResource(R.drawable.rain), null, Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd)
+            if (LocalStyle.current != "若葉·日常") Box(Modifier.matchParentSize().background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(sceneInk.copy(alpha=.88f),sceneAccent.copy(alpha=.18f)))))
         }
         content()
     }

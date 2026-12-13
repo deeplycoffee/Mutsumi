@@ -73,6 +73,45 @@ class M12BackupTest {
         }
     }
 
+    @Test fun restoreAfterRemovingSourceKeyKeepsBalancesAndReplayIdentity() = runBlocking {
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val base = runner.targetContext
+        val key = DatabaseKey(base,"book.db")
+        val prefs = base.getSharedPreferences("display",0)
+        val request = Request("portable",Kind.EXPENSE,Money.parse("28"))
+        val encrypted = ByteArrayOutputStream()
+        val password = "portable test password".toCharArray()
+        val db = BookDatabase.open(base)
+        try {
+            LedgerWriter(db).save(request)
+            LedgerWriter(db).save(Request("partial",Kind.REFUND,Money.parse("8"),originalId = request.id))
+            prefs.edit().putInt("payday",15).putString("style","雨音").commit()
+            DatabaseArchive.write(base,db,password.copyOf(),encrypted)
+        } finally { db.close() }
+        base.deleteDatabase("book.db")
+        key.file.delete()
+        prefs.edit().clear().commit()
+        try {
+            val preview = DatabaseArchive.restore(encrypted.toByteArray().inputStream(),password.copyOf(),base)
+            assertEquals(2L,preview.rows)
+            assertEquals("CNY 20.00",preview.expenses)
+            DatabaseArchive.activateRestore(base)
+            runner.newApplication(runner.context.classLoader,BookApplication::class.java.name,base).onCreate()
+            val restored = BookDatabase.open(base)
+            try {
+                assertEquals(-2000L,restored.entries().balance("cash","CNY"))
+                assertFalse(LedgerWriter(restored).save(request))
+                assertEquals(15,prefs.getInt("payday",1))
+                assertEquals("雨音",prefs.getString("style",null))
+            } finally { restored.close() }
+        } finally {
+            base.deleteDatabase("book.db")
+            key.file.delete()
+            prefs.edit().clear().commit()
+        }
+        Unit
+    }
+
     @Test fun authenticatedButInvalidDatabaseRollsBackTheOriginalDatabaseAndKey() = runBlocking {
         val runner = InstrumentationRegistry.getInstrumentation()
         val base = runner.targetContext

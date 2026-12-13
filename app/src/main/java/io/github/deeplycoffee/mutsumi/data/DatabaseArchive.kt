@@ -40,7 +40,7 @@ internal object DatabaseArchive {
                     }
                 }
             } finally { sql.endTransaction() }
-            PortableBackup.encrypt(staged.inputStream(),output,password)
+            staged.inputStream().use { PortableBackup.encrypt(it,output,password) }
         } finally { staged.delete(); password.fill('\u0000') }
     }
 
@@ -64,7 +64,7 @@ internal object DatabaseArchive {
                     }
                 }
             }
-            require(key && main) { "incomplete-backup" }
+            require(key && main && "preferences" in seen && "manifest" in seen) { "incomplete-backup" }
         } finally { temp.delete() }
     }
 
@@ -87,6 +87,7 @@ internal object DatabaseArchive {
                     require(out.parentFile == stage)
                     FileOutputStream(out).use { copyBounded(zip,it,when(entry.name) {
                         "key" -> 32
+                        "manifest" -> 1024
                         "preferences" -> 1024 * 1024
                         else -> PortableBackup.MAX_BYTES
                     }.toLong()) }
@@ -97,7 +98,7 @@ internal object DatabaseArchive {
                     }
                 }
             }
-            require(key && main) { "incomplete-backup" }
+            require(key && main && "preferences" in seen && "manifest" in seen) { "incomplete-backup" }
             val result = requireNotNull(preview) { "missing-manifest" }
             File(stage,"PREVIEW").writeText("1")
             return result
@@ -187,7 +188,7 @@ internal object DatabaseArchive {
     private fun writeManifest(database: androidx.sqlite.db.SupportSQLiteDatabase, zip: ZipOutputStream) {
         var rows = 0L
         var books = 0L
-        database.query("SELECT COUNT(*),COUNT(DISTINCT book) FROM entry WHERE voided=0").use {
+        database.query("SELECT COUNT(*),(SELECT COUNT(*) FROM ledger_book) FROM entry WHERE voided=0").use {
             check(it.moveToFirst()); rows = it.getLong(0); books = it.getLong(1)
         }
         val totals = mutableListOf<Pair<String,Long>>()

@@ -31,7 +31,16 @@ data class SharedInput(val text: String? = null, val bill: android.net.Uri? = nu
 data class Display(
     val privateMode: Boolean = false,
     val artwork: Boolean = true,
-    val dark: Boolean? = null
+    val dark: Boolean? = null,
+    val style: String = "若葉·日常",
+    val company: Int = 1,
+    val chibi: Boolean = true,
+    val motion: Boolean = true,
+    val dialogue: Boolean = true,
+    val touch: Boolean = true,
+    val hideWidget: Boolean = true,
+    val weather: String = "",
+    val city: String = ""
 )
 
 class BookModel(application: Application) : AndroidViewModel(application) {
@@ -102,7 +111,13 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         Display(
             preferences.getBoolean("private", false),
             preferences.getBoolean("artwork", true),
-            if (preferences.contains("dark")) preferences.getBoolean("dark", false) else null
+            if (preferences.contains("dark")) preferences.getBoolean("dark", false) else null,
+            preferences.getString("style",null) ?: "若葉·日常",
+            preferences.getInt("company",1).coerceIn(0,3),
+            preferences.getBoolean("chibi",true), preferences.getBoolean("motion",true),
+            preferences.getBoolean("dialogue",true), preferences.getBoolean("touch",true),
+            preferences.getBoolean("hideWidget",true),
+            preferences.getString("weather",null).orEmpty(), preferences.getString("city",null).orEmpty()
         )
     )
         private set
@@ -110,24 +125,33 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     fun changeDisplay(next: Display) {
         display = next
         preferences.edit().apply {
+            putString("style",next.style).putInt("company",next.company)
+            putBoolean("chibi",next.chibi).putBoolean("motion",next.motion)
+            putBoolean("dialogue",next.dialogue).putBoolean("touch",next.touch)
+            putBoolean("hideWidget",next.hideWidget)
+            putString("weather",next.weather).putString("city",next.city)
             putBoolean("private", next.privateMode)
             putBoolean("artwork", next.artwork)
             if (next.dark == null) remove("dark") else putBoolean("dark", next.dark)
         }.apply()
     }
 
-    val appLockEnabled: Boolean get() = preferences.getBoolean("app_lock", false)
+    var appLockEnabled by mutableStateOf(preferences.getBoolean("app_lock", false))
+        private set
+    var savedAt by mutableStateOf(0L)
+        private set
     val appLockTimeout: Long get() = preferences.getLong("lock_timeout", 30_000L)
 
-    fun setAppLockEnabled(enabled: Boolean) {
+    fun changeAppLock(enabled: Boolean) {
+        appLockEnabled = enabled
         preferences.edit().putBoolean("app_lock", enabled)
-            .putLong("lock_grace_until", android.os.SystemClock.elapsedRealtime() + appLockTimeout.coerceAtLeast(2_000L)).apply()
+            .remove("lock_grace_until").apply()
     }
 
     fun setAppLockTimeout(timeout: Long) {
         require(timeout in setOf(0L,30_000L,60_000L,300_000L))
         preferences.edit().putLong("lock_timeout",timeout)
-            .putLong("lock_grace_until",android.os.SystemClock.elapsedRealtime() + timeout.coerceAtLeast(2_000L)).apply()
+            .remove("lock_grace_until").apply()
     }
 
     var reviewId by mutableStateOf<String?>(null)
@@ -315,6 +339,20 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         check(!display.privateMode)
         app.database.applyPlans(changes,selection)
     }
+
+    internal fun todaySummary(day: java.time.LocalDate) = flow {
+        val db = app.database
+        val scope = selection
+        val month = calendar.monthOf(day)
+        db.invalidationTracker.createFlow("entry","posting","budget").collect {
+            emit(db.withTransaction {
+                val today = db.months().totals(scope.book,scope.currency,month.toString(),day.toString(),day.plusDays(1).toString())
+                val period = db.months().totals(scope.book,scope.currency,month.toString(),
+                    calendar.start(month).toString(),calendar.start(month.plusMonths(1)).toString())
+                today.expense to period.remaining
+            })
+        }
+    }.flowOn(Dispatchers.IO)
 
     fun report(month: YearMonth, role: String?, count: Int) = flow {
         val db = withContext(Dispatchers.IO) { app.database }
@@ -513,7 +551,10 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val db = withContext(Dispatchers.IO) { app.database }
-                if (LedgerWriter(db,selection).save(request)) invalidateHistory()
+                if (LedgerWriter(db,selection).save(request)) {
+                    invalidateHistory()
+                    savedAt = SystemClock.elapsedRealtime()
+                }
                 preferences.edit().putString(accountKey, request.account).apply()
                 reopenAfter = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout()
                 draft = Draft()

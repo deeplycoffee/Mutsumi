@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_panel" android:orientation="vertical"
+    android:paddingHorizontal="16dp" android:gravity="center_vertical">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/widget_title" android:textSize="12sp" android:textColor="#C9DED5"/>
+    <TextView android:id="@+id/balance" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/widget_masked" android:textSize="18sp" android:textColor="#FFFFFF"
+        android:maxLines="1" android:ellipsize="end" android:fontFamily="serif"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp">
+        <TextView android:id="@+id/add" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:gravity="start|center_vertical"
+            android:text="@string/widget_add" android:textColor="#FFDA9E"/>
+        <TextView android:id="@+id/inbox" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:gravity="end|center_vertical"
+            android:text="@string/widget_review" android:textColor="#FFFFFF"/>
+    </LinearLayout>
+</LinearLayout>

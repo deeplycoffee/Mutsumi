@@ -35,10 +35,10 @@ internal fun MonthCover(
         if (target.year in 1..9998) change(target)
     }
     val shade = LocalDensity.current.fontScale > 1.25f || expense.length > 9 || income.length > 10
-    Cover(display.artwork) {
+    Cover(display.artwork && display.company > 0) {
         if (shade && display.artwork) {
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                listOf(CoverInk.copy(alpha = .65f), CoverInk.copy(alpha = .4f)))))
+                listOf(sceneInk.copy(alpha = .65f), sceneInk.copy(alpha = .4f)))))
         }
         Column(Modifier.fillMaxWidth().pointerInput(month) {
             var travel = 0f
@@ -56,7 +56,7 @@ internal fun MonthCover(
                     Text("$bookName · $currency  ▾", color = Color.White, style = MaterialTheme.typography.labelMedium,
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = privacy, modifier = Modifier.background(CoverInk.copy(alpha = .76f), CircleShape)) {
+                IconButton(onClick = privacy, modifier = Modifier.background(sceneInk.copy(alpha = .76f), CircleShape)) {
                     Icon(painterResource(if (hidden) R.drawable.ic_hidden else R.drawable.ic_eye),
                         if (hidden) "显示金额" else "隐藏金额", tint = Color.White)
                 }

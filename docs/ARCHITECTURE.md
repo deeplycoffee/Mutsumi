@@ -122,3 +122,7 @@ data/Recurring.kt 管理日期、作用域和事务。BillJob 使用 Android Job
 `data/PortableBackup` 负责带认证的口令密文封装，`data/DatabaseArchive` 在 SQLite 锁内创建 SQLCipher 整库快照、摘要及偏好载荷，并限制恢复 ZIP 的条目名、重复项和解压大小。`data/LedgerCsv` 从 `Entries.exportRows` 导出有效流水。`BookModel` 只把这些操作调度至 IO；`ui/Settings` 负责 SAF 文件选择、二次口令录入与恢复摘要确认。无新模块或依赖。
 
 恢复文件仅在 noBackup 暂存目录完成解密及结构检查，用户确认后写 READY 标记；`BookApplication` 在进程启动阶段切换，Room 能打开并完成原有迁移后才提交。切换前保存数据库、WAL/SHM、设备密钥和可携带偏好的回滚副本。APPLYING 用于进程中断自恢复。应用锁由 MainActivity 发起系统设备凭据验证，偏好保存在 display 中，可设立即、30 秒、1 分钟或 5 分钟；锁定时 FLAG_SECURE 隐藏任务缩略图。系统安全凭据未设置时不允许启用。账务模块边界、写入口和既有视觉系统保持不变。
+
+## M13 · 外观和桌面
+
+app 内 Theme 提供配色，Companion 渲染外观子页和流水问候。BookModel 按可见生命周期订阅现有月度汇总。BookWidget 使用系统 RemoteViews 和显式 PendingIntent，经 MainActivity 进入现有快记或核对流程。组件挂载时才监听 Room 变更，偏好变化也触发刷新，串行发布避免旧结果覆盖。未增加模块、网络权限、后台常驻服务或依赖。

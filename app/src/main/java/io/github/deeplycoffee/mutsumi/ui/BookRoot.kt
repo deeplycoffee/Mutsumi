@@ -34,7 +34,14 @@ private fun BookPages(model: BookModel, page: Page, navigate: (Page) -> Unit) {
         navigate(target)
     }
     val display = model.display
-    BookTheme(display.dark) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    fun feedback() {
+        if (display.touch) view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+    LaunchedEffect(model.savedAt) {
+        if (model.savedAt > 0 && android.os.SystemClock.elapsedRealtime() - model.savedAt < 400) feedback()
+    }
+    BookTheme(display.dark, display.style) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding()) {
                 if (model.reviewId != null) {
@@ -55,7 +62,7 @@ private fun BookPages(model: BookModel, page: Page, navigate: (Page) -> Unit) {
                             }
                         }
                     }
-                    BookBar(page, ::switchTo, { model.edit(true) })
+                    BookBar(page, { if (it != page) feedback(); switchTo(it) }, { feedback(); model.edit(true) })
                 }
             }
         }

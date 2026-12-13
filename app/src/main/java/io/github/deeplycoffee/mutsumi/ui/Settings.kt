@@ -24,6 +24,11 @@ import kotlinx.coroutines.launch
 internal fun Settings(model: BookModel) {
     val display = model.display
     val update = model::changeDisplay
+    var appearance by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (appearance) {
+        Appearance(model) { appearance = false }
+        return
+    }
     var automation by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (automation) {
         Automation(model) { automation = false }
@@ -52,7 +57,7 @@ internal fun Settings(model: BookModel) {
     var lockMenu by remember { mutableStateOf(false) }
     val lockSetup = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
-            model.setAppLockEnabled(true)
+            model.changeAppLock(true)
             exportState = "应用锁已开启，离开小睦后需通过系统设备凭据验证。"
         } else exportState = "未完成设备验证，应用锁保持关闭。"
     }
@@ -98,7 +103,7 @@ internal fun Settings(model: BookModel) {
     }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         BookHeader("设置") { TextButton({ automation = true }) { Text("权限管理") } }
-        if (display.artwork) {
+        if (display.artwork && display.company > 0) {
             Cover(true, compact = true) {
                 Column(Modifier.padding(Margin)) {
                     Text("小睦账本", style = MaterialTheme.typography.headlineMedium, color = Color.White)
@@ -114,7 +119,7 @@ internal fun Settings(model: BookModel) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Option("应用锁", "使用手机锁屏密码验证；离开应用后自动锁定", model.appLockEnabled) { enabled ->
                 if (!enabled) {
-                    model.setAppLockEnabled(false)
+                    model.changeAppLock(false)
                     exportState = "应用锁已关闭。"
                 } else {
                     val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
@@ -160,7 +165,11 @@ internal fun Settings(model: BookModel) {
                     Text("返回个人 CNY 查看待确认与文件对账")
                 }
             }
-            MenuLine("导出流水 CSV", "明文文件，含当前所有有效流水", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
+            MenuLine("主题与陪伴", display.style, io.github.deeplycoffee.mutsumi.R.drawable.ic_style) { appearance = true }
+            Option("桌面隐藏金额", "隐私模式或应用锁开启时始终隐藏", display.hideWidget) {
+                update(display.copy(hideWidget = it))
+            }
+            MenuLine("导出流水 CSV", "明文 · 有效流水", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
                 csv.launch("小睦账本-流水.csv")
             }
             MenuLine("创建加密备份", "备份密码独立于设备", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
@@ -190,7 +199,7 @@ internal fun Settings(model: BookModel) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Option("小睦插画", "总览与设置的雨窗封面", display.artwork) { update(display.copy(artwork = it)) }
+
 
         }
     }

@@ -56,7 +56,41 @@ private fun typography(large: Boolean) = Typography(
     labelMedium = TextStyle(fontSize = if (large) 14.sp else 13.sp)
 )
 
+internal val LocalStyle = androidx.compose.runtime.staticCompositionLocalOf { "若葉·日常" }
+internal val sceneInk: Color @Composable get() = when (LocalStyle.current) {
+    "雨音" -> Color(0xFF192B47)
+    "Mortis·舞台" -> Color(0xFF321F31)
+    else -> CoverInk
+}
+internal val sceneAccent: Color @Composable get() = when (LocalStyle.current) {
+    "雨音" -> Color(0xFF456281)
+    "Mortis·舞台" -> Color(0xFF864258)
+    else -> Peacock
+}
+
 @Composable
-internal fun BookTheme(dark: Boolean?, content: @Composable () -> Unit) {
-    MaterialTheme(if (dark ?: isSystemInDarkTheme()) Night else Day, typography = typography(roomy()), content = content)
+internal fun BookTheme(dark: Boolean?, style: String = "若葉·日常", content: @Composable () -> Unit) {
+    val night = dark ?: isSystemInDarkTheme()
+    val base = if (night) Night else Day
+    val rain = style == "雨音"
+    val palette = if (!rain && style != "Mortis·舞台") base else {
+        fun tone(dayBlue: Long, nightBlue: Long, dayWine: Long, nightWine: Long) =
+            Color(if (rain) { if (night) nightBlue else dayBlue } else if (night) nightWine else dayWine)
+        val primary = tone(0xFF405F82,0xFFB6D3F3,0xFF87405B,0xFFF1B6C7)
+        val layer = tone(0xFFDFEAF9,0xFF273D59,0xFFF4DFE6,0xFF502D40)
+        val ink = tone(0xFF192B47,0xFFE4EDFF,0xFF382131,0xFFF8E6EC)
+        val surface = tone(0xFFF4F7FC,0xFF131C2D,0xFFFCF7F6,0xFF211923)
+        val raised = tone(0xFFEAF0F9,0xFF1E2B40,0xFFF5EBEE,0xFF302330)
+        base.copy(primary = primary, onPrimary = if (night) surface else Color.White,
+            primaryContainer = layer, onPrimaryContainer = ink, secondaryContainer = layer,
+            onSecondaryContainer = ink, secondary = primary, surface = surface, onSurface = ink,
+            background = surface, onBackground = ink, surfaceTint = primary,
+            onSurfaceVariant = androidx.compose.ui.graphics.lerp(ink,surface,.24f),
+            outlineVariant = androidx.compose.ui.graphics.lerp(ink,surface,.84f),
+            surfaceContainer = raised, surfaceContainerHigh = raised,
+            surfaceContainerLowest = if (night) raised else Color.White)
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalStyle provides style) {
+        MaterialTheme(palette, typography = typography(roomy()), content = content)
+    }
 }

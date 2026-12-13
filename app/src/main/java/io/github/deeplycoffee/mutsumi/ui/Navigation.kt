@@ -41,7 +41,7 @@ internal fun BookBar(current: Page, select: (Page) -> Unit, add: () -> Unit) {
                 IconButton(
                     onClick = add,
                     modifier = Modifier.size(if (roomy()) 60.dp else 52.dp).clip(CircleShape).background(
-                        Brush.linearGradient(listOf(Peacock, CoverInk))
+                        Brush.linearGradient(listOf(sceneAccent, sceneInk))
                     )
                 ) {
                     Icon(Icons.Outlined.Add, "记一笔", Modifier.size(30.dp), tint = Color.White)

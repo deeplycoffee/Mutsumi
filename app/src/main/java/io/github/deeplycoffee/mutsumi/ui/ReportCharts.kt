@@ -35,7 +35,7 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
     val slices = report.categories
     val sum = report.positive
     val colors = MaterialTheme.colorScheme
-    val ink = if (colors.primary == Peacock) Peacock else Color(0xFF5DA99D)
+    val ink = colors.primary
     val tints = listOf(ink) + palette.drop(1)
     val total = funds(report.expense,false)
     var expanded by rememberSaveable { mutableStateOf(false) }

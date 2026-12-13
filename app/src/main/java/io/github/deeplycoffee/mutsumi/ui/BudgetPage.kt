@@ -200,7 +200,7 @@ private fun Meter(model: BookModel, limit: Allowance, inspect: () -> Unit, edit:
 @Composable
 private fun Pace(data: Snapshot, total: Allowance, inspect: () -> Unit) {
     val points = remember(data,total) { data.spend.pace(total.span,LocalDate.now()) }
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(CoverInk,Peacock)),MaterialTheme.shapes.extraLarge)
+    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(sceneInk,sceneAccent)),MaterialTheme.shapes.extraLarge)
         .clickable(onClick = inspect).padding(18.dp)) {
         Text("本月预算 · " + if (total.used < 0) "净退款 ${funds(-total.used,false)}" else "已用 ${funds(total.used,false)}",
             style = MaterialTheme.typography.bodyMedium,color = Color.White)
@@ -266,7 +266,7 @@ private fun WeekBars(data: Snapshot, limit: Allowance, day: LocalDate, pick: (Lo
 
 @Composable
 private fun BudgetIntro(setTotal: () -> Unit) {
-    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(CoverInk,Peacock)), MaterialTheme.shapes.extraLarge)) {
+    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(sceneInk,sceneAccent)), MaterialTheme.shapes.extraLarge)) {
         Canvas(Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
@@ -282,7 +282,7 @@ private fun BudgetIntro(setTotal: () -> Unit) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("本月能花多少", color = Color.White, style = MaterialTheme.typography.titleLarge)
             Text("也可以直接给分类设限", color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            Button(setTotal, colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = CoverInk)) { Text("设置总额") }
+            Button(setTotal, colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = sceneInk)) { Text("设置总额") }
         }
     }
 }
