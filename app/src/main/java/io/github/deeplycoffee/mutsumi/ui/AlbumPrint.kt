@@ -15,7 +15,7 @@ private val verses = listOf("十二个月，留在这一页。","风停在第一
 internal data class AlbumPrint(
     val year: Int, val page: Int, val art: Int?, val ink: Int, val currency: String,
     val period: String, val summary: String, val expense: String, val income: String,
-    val amounts: List<String>, val surplus: String?, val peek: Boolean
+    val amounts: List<String>, val surplus: String?, val peek: Boolean, val title: String = "小睦账本"
 )
 
 internal fun Album.print(page: Int, art: Int?, ink: Int, currency: String, period: String, hidden: Boolean, peek: Boolean = false): AlbumPrint {
@@ -51,7 +51,7 @@ internal fun AlbumPrint.render(resources: Resources): Bitmap {
         canvas.drawRect(0f,330f,900f,600f,brush)
         brush.shader = null
     }
-    type("小 睦 账 本    /    $year",56,84,27,pearl)
+    type("${title.toList().joinToString(" ")}    /    $year",56,84,27,pearl)
     type(if (page == 0) "$year" else "%02d".format(Locale.ROOT,page),48,269,134,pearl,390,serif)
     type(if (page == 0) "年 度 画 册" else "月 度 回 望",56,329,32,gold)
     type(verses[page],56,537,34,pearl)
@@ -76,7 +76,8 @@ internal fun AlbumPrint.render(resources: Resources): Bitmap {
     } else {
         type("本期结余  ·  $currency",56,952,28,ink)
         type(surplus.orEmpty(),56,1038,58,ink,490,serif)
-        type("M U T S U M I      /      $year     —     $page",56,1140,26,ink)
+        val signature = if (title == "墨提斯账本") "M O R T I S" else "M U T S U M I"
+        type("$signature      /      $year     —     $page",56,1140,26,ink)
         if (peek) {
             val face = when (page % 4) {
                 1 -> R.drawable.eyes_sleep

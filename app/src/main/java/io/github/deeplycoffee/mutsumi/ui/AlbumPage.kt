@@ -65,6 +65,7 @@ private fun AlbumLeaves(model: BookModel, album: Album, open: (YearMonth) -> Uni
         val end = span?.end ?: calendar.span(album.months.last().month).end
         val art = display.artId(if (index == 0) now.monthValue else index, now)
         return album.print(index,art,ink,currency,"$start  —  $end",hidden,display.chibi && display.company > 0 && art != null)
+            .copy(title = display.title)
     }
     val page = pager.settledPage
     var hidden by remember(preview) { mutableStateOf(true) }
@@ -162,7 +163,7 @@ private fun PrintPreview(print: AlbumPrint, hidden: Boolean, toggle: (Boolean) -
                 TextButton(back) { Text("返回画册") }
                 Button({
                     pending = image
-                    save.launch("小睦账本-${print.year}-${print.page}.jpg")
+                    save.launch("${print.title}-${print.year}-${print.page}.jpg")
                 },enabled = image != null && pending == null) { Text("保存图片") }
             }
         }

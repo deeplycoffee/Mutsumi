@@ -28,26 +28,33 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal val covers = listOf("随时间","晨光","雨窗","谢幕","花火","初雪","折叠","墨提斯")
+private val covers = listOf("自动轮换","晨光","雨窗","谢幕","花火","初雪","折叠")
+internal val Display.folded get() = if (stage) stageFolded else cover == 6
+
+// A five-day cycle keeps the picture stable across navigation and app restarts.
+private val daylight = listOf(1,2,4,5,3)
+private val evening = listOf(3,4,5,2,1)
 
 internal fun Display.artId(month: Int, now: LocalDateTime): Int? {
-    if (!artwork || company == 0 || cover == 6) return null
+    if (!artwork || company == 0 || folded) return null
+    if (stage) return R.drawable.mortis
     val scene = when {
-        cover != 0 -> cover
-        style == "Mortis·舞台" && month == now.monthValue -> 7
-        month == now.monthValue -> if (now.hour in 6..17) 1 else 3
+        cover in 1..5 -> cover
+        month == now.monthValue -> {
+            val cycle = if (now.hour in 6..17) daylight else evening
+            cycle[Math.floorMod(now.toLocalDate().toEpochDay(),cycle.size.toLong()).toInt()]
+        }
         month in 3..5 -> 1
-        month == 9 -> 3
-        month == 10 -> 7
-        month in listOf(1,2,12) -> 5
-        else -> 2
+        month == 6 -> 2
+        month in 7..8 -> 4
+        month in 9..11 -> 3
+        else -> 5
     }
     return when (scene) {
         1 -> R.drawable.dawn
         3 -> R.drawable.dusk
         4 -> R.drawable.summer
         5 -> R.drawable.winter
-        7 -> R.drawable.mortis
         else -> R.drawable.rain
     }
 }
@@ -55,24 +62,31 @@ internal fun Display.artId(month: Int, now: LocalDateTime): Int? {
 @Composable
 internal fun currentArt(display: Display, month: Int): Int? {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val id by produceState(display.artId(month,LocalDateTime.now()),display,month,lifecycle) {
+    val now by produceState(LocalDateTime.now(),lifecycle,display,month) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             do {
-                val now = LocalDateTime.now()
-                value = display.artId(month,now)
-                if (!display.artwork || display.company == 0 || display.cover != 0) break
-                kotlinx.coroutines.delay((60L - now.minute) * 60_000 - now.second * 1000)
+                val time = LocalDateTime.now()
+                value = time
+                if (!display.artwork || display.company == 0 || display.stage || display.cover != 0) break
+                kotlinx.coroutines.delay((60L - time.minute) * 60_000 - time.second * 1000)
             } while (true)
         }
     }
-    return id
+    return display.artId(month,now)
 }
 
 @Composable
 internal fun CoverPicker(d: Display, update: (Display) -> Unit) {
     val resources = LocalContext.current.resources
     val now = remember { LocalDateTime.now() }
-    val strip = rememberLazyListState(d.cover)
+    if (d.stage) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),verticalAlignment = Alignment.CenterVertically) {
+            Text("墨提斯封面",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+            Switch(!d.stageFolded,{ update(d.copy(stageFolded = !it)) })
+        }
+        return
+    }
+    val strip = rememberLazyListState(d.cover.coerceIn(covers.indices))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("月度封面",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
         Text("左右滑动选画",style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)

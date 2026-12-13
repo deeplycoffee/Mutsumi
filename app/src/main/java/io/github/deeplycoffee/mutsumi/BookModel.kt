@@ -41,8 +41,12 @@ data class Display(
     val hideWidget: Boolean = true,
     val weather: String = "",
     val city: String = "",
-    val cover: Int = 0
-)
+    val cover: Int = 0,
+    val stageFolded: Boolean = false
+) {
+    val stage get() = style == "Mortis·舞台"
+    val title get() = if (stage) "墨提斯账本" else "小睦账本"
+}
 
 class BookModel(application: Application) : AndroidViewModel(application) {
     private val app = getApplication<BookApplication>()
@@ -73,7 +77,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         preferences.getString("currency", null) ?: "CNY"))
         private set
     val scopeLabel get() = if (display.privateMode || selection.personalCny) null else "$bookName · ${selection.currency}"
-    val bookName get() = books.find { it.id == selection.book }?.name ?: "账本"
+    fun bookLabel(book: Book) = if (book.id == personal.id) display.title else book.name
+    val bookName get() = books.find { it.id == selection.book }?.let(::bookLabel) ?: "账本"
     private val paydayKey get() = if (selection.book == personal.id) "payday" else "payday.${selection.book}"
     private val accountKey get() = if (selection.personalCny) "recentAccount" else "recentAccount.${selection.book}.${selection.currency}"
 
@@ -119,7 +124,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             preferences.getBoolean("dialogue",true), preferences.getBoolean("touch",true),
             preferences.getBoolean("hideWidget",true),
             preferences.getString("weather",null).orEmpty(), preferences.getString("city",null).orEmpty(),
-            preferences.getInt("cover",0).coerceIn(0,7)
+            preferences.getInt("cover",0).takeIf { it in 0..6 } ?: 0,
+            preferences.getBoolean("stageFolded",preferences.getInt("cover",0) == 6)
         )
     )
         private set
@@ -131,7 +137,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             putBoolean("chibi",next.chibi).putBoolean("motion",next.motion)
             putBoolean("dialogue",next.dialogue).putBoolean("touch",next.touch)
             putBoolean("hideWidget",next.hideWidget)
-            putInt("cover",next.cover)
+            putInt("cover",next.cover).putBoolean("stageFolded",next.stageFolded)
             putString("weather",next.weather).putString("city",next.city)
             putBoolean("private", next.privateMode)
             putBoolean("artwork", next.artwork)

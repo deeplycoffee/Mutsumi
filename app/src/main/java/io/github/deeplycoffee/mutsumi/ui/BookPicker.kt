@@ -35,7 +35,7 @@ internal fun BookPicker(model: BookModel, close: () -> Unit) {
     val counts = key(selected) {
         remember { model.currencyCounts(selected).catch { emit(emptyList()) } }.collectAsState(emptyList()).value
     }
-    val duplicate = model.books.any { it.name == name.trim() }
+    val duplicate = name.trim() in setOf("小睦账本","墨提斯账本") || model.books.any { it.name == name.trim() }
     AlertDialog(onDismissRequest = { if (!busy) close() },
         title = { Text(if (creating) "新建账本" else if (managing) "管理账本" else "账本与币种") },
         text = {
@@ -49,7 +49,7 @@ internal fun BookPicker(model: BookModel, close: () -> Unit) {
                         Row(Modifier.fillMaxWidth().background(if (active && !managing) colors.primaryContainer else colors.surface,
                             MaterialTheme.shapes.medium).clickable(enabled = !managing) { selected = book.id; currency = model.lastCurrency(book.id) }
                             .heightIn(min = 50.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(book.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text(model.bookLabel(book), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             if (!managing && active) Text("✓", color = colors.primary)
                             if (managing && book.id != personal.id && book.id != model.selection.book) {
                                 TextButton({ store { model.archiveBook(book) } }, enabled = !busy) {
@@ -60,7 +60,7 @@ internal fun BookPicker(model: BookModel, close: () -> Unit) {
                     }
                 }
                 if (managing) {
-                    Text("个人账本和当前账本不可归档。归档保留全部记录，可随时恢复。")
+                    Text("${model.display.title}和当前账本不可归档。归档保留全部记录，可随时恢复。")
                 } else {
                     if (!creating) Row {
                         TextButton({ creating = true }) { Text("＋ 新建账本") }
@@ -76,7 +76,7 @@ internal fun BookPicker(model: BookModel, close: () -> Unit) {
                     if (!creating && excluded > 0 && !model.display.privateMode) {
                         Text("另有 $excluded 笔其他币种流水未汇总", color = colors.primary)
                     }
-                    Text("仅显示所选币种，不换算或合计。自动记账和文件对账固定在个人账本 CNY。",
+                    Text("仅显示所选币种，不换算或合计。自动记账和文件对账固定在${model.display.title} CNY。",
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (failed) Text("操作失败，请重试",color = colors.error)

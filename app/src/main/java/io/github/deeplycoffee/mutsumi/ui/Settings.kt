@@ -107,7 +107,7 @@ internal fun Settings(model: BookModel) {
         if (art != null) {
             Cover(true,compact = true,imageId = art) {
                 Column(Modifier.padding(Margin)) {
-                    Text("小睦账本", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                    Text(display.title, style = MaterialTheme.typography.titleLarge, color = Color.White)
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.size(34.dp, 2.dp).background(Amber))
                     Spacer(Modifier.height(12.dp))

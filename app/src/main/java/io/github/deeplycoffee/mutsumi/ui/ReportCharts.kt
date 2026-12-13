@@ -55,13 +55,13 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
                     }
                 }
             }) {
-                val width = size.width * .115f
+                val width = size.width * .083f
                 drawCircle(colors.surfaceContainer, size.width / 2 - width / 2, style = Stroke(width))
                 var angle = -90f
                 slices.forEachIndexed { i, part ->
                     if (part.amount > 0) {
                         val sweep = 360f * part.amount / sum
-                        val gap = if (part.amount == sum) 0f else min(1.5f, sweep / 4)
+                        val gap = if (part.amount == sum) 0f else min(3f, sweep / 4)
                         drawArc(tints[i % tints.size], angle + gap / 2, sweep - gap, false,
                             Offset(width / 2, width / 2), androidx.compose.ui.geometry.Size(size.width-width,size.height-width),style = Stroke(width))
                         angle += sweep
@@ -133,18 +133,21 @@ internal fun SixMonths(points: List<MonthPoint>, numbers: Boolean, jump: (String
                 val step = size.width / 6
                 val h = size.height - 32.dp.toPx()
                 fun spot(i: Int, n: Long) = Offset(step * (i + .5f),16.dp.toPx() + h * ((hi-n)/(hi-lo).coerceAtLeast(1.0)).toFloat())
+                val x = step * (chosen + .5f)
+                drawRoundRect(colors.primary.copy(alpha = .07f),Offset(x-step*.43f,0f),
+                    androidx.compose.ui.geometry.Size(step*.86f,size.height),
+                    androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()))
                 for (i in 0..4) {
                     val y = 16.dp.toPx() + i * h / 4
-                    drawLine(colors.outlineVariant, Offset(0f,y),Offset(size.width,y),1f)
+                    drawLine(colors.outlineVariant.copy(alpha = .55f), Offset(0f,y),Offset(size.width,y),1f)
                 }
-                val x = step * (chosen + .5f)
-                drawLine(Amber,Offset(x,10f),Offset(x,size.height),1.dp.toPx(),pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f,8f)))
                 fun curve(tint: Color, value: (MonthPoint) -> Long?) {
                     var last: Offset? = null
                     points.forEachIndexed { index, p ->
                         val pos = value(p)?.let { spot(index,it) }
                         if (pos != null) {
                             last?.let { drawLine(tint,it,pos,1.8.dp.toPx()) }
+                            if (index == chosen) drawCircle(tint.copy(alpha = .15f),10.dp.toPx(),pos)
                             drawCircle(tint, if (index == chosen) 5.dp.toPx() else 3.5.dp.toPx(),pos)
                             drawCircle(colors.surface,2.dp.toPx(),pos)
                         }
@@ -156,7 +159,7 @@ internal fun SixMonths(points: List<MonthPoint>, numbers: Boolean, jump: (String
             }
             Row {
                 points.forEachIndexed { i,p ->
-                    Text(p.month.takeLast(2) + "月",Modifier.weight(1f).clickable { chosen = i }.padding(vertical = 8.dp),
+                    Text(p.month.takeLast(2) + "月",Modifier.weight(1f).clickable { chosen = i }.padding(vertical = 14.dp),
                         style = MaterialTheme.typography.labelMedium,textAlign = TextAlign.Center,
                         color = if (chosen == i) colors.primary else colors.onSurfaceVariant)
                 }

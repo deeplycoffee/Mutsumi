@@ -1,6 +1,7 @@
 package io.github.deeplycoffee.mutsumi.ui
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -8,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
@@ -23,7 +23,7 @@ import java.time.YearMonth
 
 @Composable
 internal fun MonthCover(
-    month: YearMonth, totals: MonthlyTotals?, display: Display, range: String?,
+    month: YearMonth, current: YearMonth, totals: MonthlyTotals?, display: Display, range: String?,
     bookName: String, currency: String, choose: () -> Unit,
     change: (YearMonth) -> Unit, privacy: () -> Unit, open: (Detail) -> Unit
 ) {
@@ -51,42 +51,46 @@ internal fun MonthCover(
                 }
             ) { _, dx -> travel += dx }
         }.padding(horizontal = Margin, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable(onClick = choose)) {
-                    Text("小睦账本", color = Color.White, letterSpacing = 1.sp, style = MaterialTheme.typography.headlineMedium)
-                    Text("$bookName · $currency  ▾", color = Color.White, style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                if (hidden) Spacer(Modifier.weight(1f)) else {
+                    val label = if (currency == "CNY") bookName else "$bookName · $currency"
+                    Box(Modifier.weight(1f).clickable(onClickLabel = "切换账本",onClick = choose)
+                        .heightIn(min = 48.dp),contentAlignment = Alignment.CenterStart) {
+                        Text("$label ▾", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, letterSpacing = 1.sp),
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
-                IconButton(onClick = privacy, modifier = Modifier.background(sceneInk.copy(alpha = .76f), CircleShape)) {
+                IconButton(onClick = privacy,modifier = Modifier.background(sceneInk.copy(alpha = .48f),CircleShape)) {
                     Icon(painterResource(if (hidden) R.drawable.ic_hidden else R.drawable.ic_eye),
-                        if (hidden) "显示金额" else "隐藏金额", tint = Color.White)
+                        if (hidden) "显示金额" else "隐藏金额", modifier = Modifier.size(20.dp), tint = Color.White)
                 }
             }
-            Box(Modifier.padding(top = 4.dp).size(42.dp, 2.dp).background(Amber))
+            if (art != null && roomy()) Spacer(Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { shift(-1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) {
-                    Text("‹", color = Color.White, fontSize = 24.sp)
-                }
-                Text("${month.year} 年 ${month.monthValue} 月", color = Color.White,
+                val date = if (month.year == current.year) "${month.monthValue}月" else "${month.year}年${month.monthValue}月"
+                Text(if (display.folded) date else "$date · 净支出", color = Color.White,
                     style = MaterialTheme.typography.bodyMedium)
+                IconButton(onClick = { shift(-1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) {
+                    Text("‹", color = Color.White, fontSize = 23.sp)
+                }
                 IconButton(onClick = { shift(1) }, modifier = Modifier.semantics { contentDescription = "下个月" }) {
-                    Text("›", color = Color.White, fontSize = 24.sp)
+                    Text("›", color = Color.White, fontSize = 23.sp)
                 }
             }
-            if (display.cover == 6) {
+            if (display.folded) {
                 Text("净支出  $expense   ·   收入  $income",color = Color.White,
                     modifier = Modifier.clickable { open(Detail.All) }.heightIn(min = 48.dp))
                 return@Cover
             }
             if (range != null) Text(range, Modifier.padding(bottom = 6.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
-            Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }) {
-                Text("净支出", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }.heightIn(min = 48.dp)) {
                 Text(expense, color = Color.White, style = AmountStyle.copy(
                     fontSize = if (expense.length > 10) 22.sp else if (roomy()) 38.sp else 32.sp))
             }
             Box(Modifier.clickable(enabled = totals != null) { open(Detail.Income) }
                 .heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                Text("收入   $income", color = Color.White, style = MaterialTheme.typography.bodyLarge)
+                Text("收入   $income", color = Color.White, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

@@ -82,7 +82,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = Section)) {
             if (filter == null) {
                 item {
-                    MonthCover(month, data?.totals, display, calendar.span(month).takeIf { calendar.payday != 1 }?.label(),
+                    MonthCover(month, current, data?.totals, display, calendar.span(month).takeIf { calendar.payday != 1 }?.label(),
                         bookName = if (display.privateMode) "账本" else model.bookName,
                         currency = model.selection.currency, choose = { if (!display.privateMode) picking = true },
                         change = { selected = it.toString() },
@@ -113,9 +113,9 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                         if (!display.privateMode && month == current) HomeLimits(model, month) { due -> if (due) bills = true else planning = true }
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             if (model.selection.personalCny && pending > 0) TextButton(onClick = { reviewing = true }) { Text("待确认 $pending 项") }
-                            TextButton(onClick = { detail = Detail.All }) { Text("查看本月  ›") }
+                            TextButton(onClick = { detail = Detail.All }) { Text("全部  ›") }
                         }
                     }
                     if (data.latest.isEmpty()) item {
@@ -149,15 +149,15 @@ private fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, edit: () -> Unit
             }, Modifier.weight(1f))
             TextButton(onClick = edit, enabled = !hidden) { Text(if (remaining == null) "设置预算" else "调整预算") }
         }
-        Text(amount, color = tint, style = AmountStyle.copy(fontSize = if (amount.length > 11) 23.sp else 34.sp))
+        Text(amount, color = tint, style = AmountStyle.copy(fontSize = if (amount.length > 11) 23.sp else 29.sp))
         val limit = totals.limit
         if (limit != null && !hidden) {
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(12.dp).background(colors.primaryContainer, CircleShape)) {
+            Box(Modifier.fillMaxWidth().height(7.dp).background(colors.primaryContainer, CircleShape)) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(totals.fraction ?: 0f).background(tint, CircleShape))
             }
             Spacer(Modifier.height(6.dp))
-            Text(if (limit == 0L) "零额度 · 预算 ${funds(0,false)}" else "已用 ${totals.usedPercent}%   /   预算 ${funds(limit, false)}",
+            Text(if (limit == 0L) "零额度 · 预算 ${funds(0,false)}" else "已用 ${totals.usedPercent}%    ·    总额 ${funds(limit, false)}",
                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
     }

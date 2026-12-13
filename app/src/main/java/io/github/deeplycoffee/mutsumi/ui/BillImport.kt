@@ -117,7 +117,7 @@ internal fun BillImport(model: BookModel, shared: android.net.Uri? = null) {
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     item {
                         val accounts = model.choices.filter { it.type.account && !it.archived }
-                        HistoryPicker("个人账本", accounts.find { it.id == account }?.name ?: "按来源选账户",
+                        HistoryPicker(model.display.title, accounts.find { it.id == account }?.name ?: "按来源选账户",
                             listOf("按来源选账户" to null) + accounts.map { it.name to it.id }) { account = it }
                         SectionLabel("新增 ${sheet.fresh.size}    疑似重复 ${sheet.possible}    已去重 ${sheet.known}")
                         Text("跳过 ${sheet.sheet.skipped} 行 · 仅勾选漏记或需要合并的项目，确认前不计入收支。", style = MaterialTheme.typography.bodyMedium)

@@ -40,8 +40,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                 style = MaterialTheme.typography.headlineMedium)
         }
         Column(Modifier.padding(horizontal = Margin, vertical = 12.dp)) {
-            if (d.artwork && d.company > 0) CoverPicker(d,update)
-            Text("配色",style = MaterialTheme.typography.titleMedium)
+            Text("主题",style = MaterialTheme.typography.titleMedium)
             val shortLabels = LocalDensity.current.fontScale > 1.2f
             Row(Modifier.fillMaxWidth().selectableGroup().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("若葉·日常","雨音","Mortis·舞台").forEach { name ->
@@ -61,13 +60,14 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            if (d.artwork && d.company > 0) CoverPicker(d,update)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("小睦的陪伴",Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
+                Text(if (d.stage) "墨提斯的陪伴" else "小睦的陪伴",Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
                 if (d.company > 0 && d.chibi) Chibi(when (d.company) {
                     1 -> R.drawable.eyes_watch
                     2 -> R.drawable.eyes_wink
                     else -> R.drawable.eyes_joy
-                },Modifier.size(68.dp,38.dp),d.style == "Mortis·舞台" || d.cover == 7)
+                },Modifier.size(68.dp,38.dp),d.stage)
             }
             Row {
                 listOf("关闭","克制","适中","丰富").forEachIndexed { index, label ->
@@ -80,8 +80,8 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
             Text(listOf("隐藏插画、角色和对白","只在本期流水问候","也出现在历史月份和核对页","增加保存反馈和天气问候")[d.company],
                 style = MaterialTheme.typography.bodyMedium)
             if (d.company > 0) {
-                Option("小睦插画","总览、设置与快记",d.artwork) { update(d.copy(artwork = it)) }
-                Option("Q 版小睦","流水中的探头形象",d.chibi) { update(d.copy(chibi = it)) }
+                Option("主题插画","总览、设置与快记",d.artwork) { update(d.copy(artwork = it)) }
+                Option(if (d.stage) "Q 版墨提斯" else "Q 版小睦","流水中的探头形象",d.chibi) { update(d.copy(chibi = it)) }
                 if (d.chibi) Option("微动效","滚动时静止，跟随系统动画设置",d.motion) { update(d.copy(motion = it)) }
                 Option("对白","时段问候与当日收支反馈",d.dialogue) { update(d.copy(dialogue = it)) }
                 if (d.company == 3 && d.dialogue && !d.privateMode) {
@@ -105,7 +105,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
 }
 
 internal fun greeting(d: Display, now: LocalDateTime, expense: Long?, remaining: Long?, saved: Boolean): String {
-    val mortis = d.style == "Mortis·舞台" || d.cover == 7
+    val mortis = d.stage
     val hello = if (mortis) {
         if (now.hour in 6..17) "今天的开场，交给我吧。" else "嘘，夜场才刚开始。"
     } else when (now.hour) {
@@ -197,7 +197,7 @@ internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
                 val amount = if (d.motion && !played && !scroll.isScrollInProgress) pose.value else 0f
                 rotationZ = tilt * amount
                 translationY = 5.dp.toPx() * amount - 6.dp.toPx() * kotlin.math.sin(amount * Math.PI).toFloat()
-            },d.style == "Mortis·舞台" || d.cover == 7)
+            },d.stage)
         }
         if (d.dialogue) Text(message,Modifier.padding(start = 10.dp),style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

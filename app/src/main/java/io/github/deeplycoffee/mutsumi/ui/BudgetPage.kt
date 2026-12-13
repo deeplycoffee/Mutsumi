@@ -39,8 +39,10 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, open: (Boolean) -> U
                 .background(colors.surfaceContainer,MaterialTheme.shapes.large).clickable { open(due > 0) }.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 guide.average?.let {
-                    Text("日均可用  " + funds(it,false), style = MaterialTheme.typography.titleMedium,color = colors.primary)
-                    Text("含今天剩 ${guide.days} 天" + if (guide.reserved > 0) "  ·  已预留 " + funds(guide.reserved,false) else "",
+                    val separator = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) "\n" else "   ·   "
+                    Text("日均可用 ${funds(it,false)}${separator}还剩 ${guide.days} 天",
+                        style = MaterialTheme.typography.bodyMedium,color = colors.primary)
+                    if (guide.reserved > 0) Text("已预留 " + funds(guide.reserved,false),
                         style = MaterialTheme.typography.bodyMedium)
                 }
                 guide.daily?.let { Text("今日限额 · " + balance(it),style = MaterialTheme.typography.bodyMedium) }
@@ -48,7 +50,7 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, open: (Boolean) -> U
                     Text(model.categoryName(hint.category) + " · " + cycles[hint.cycle] + "  " + balance(hint.left),
                         color = if (hint.left < 0) colors.error else colors.primary,style = MaterialTheme.typography.bodyMedium)
                 }
-                if (model.budgetHints && guide.earlyDays > 0) Text("按当前进度，预计提前 ${guide.earlyDays} 天用完预算",
+                if (model.budgetHints && guide.earlyDays > 0) Text("预计提前 ${guide.earlyDays} 天用完预算",
                     style = MaterialTheme.typography.bodyMedium)
                 if (due > 0) Text("周期账单  ·  $due 笔待处理  ›",color = colors.primary)
             }
@@ -114,8 +116,7 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                 if (error) Text("保存失败，请检查分类状态后重试",color = MaterialTheme.colorScheme.error)
                 var menu by remember { mutableStateOf(false) }
                 if (total != null) {
-                    Pace(data,total) { viewing = total }
-                    TextButton({ editLimit(total) }) { Text("月上限 ${funds(total.cap,false)}  ·  调整") }
+                    Pace(data,total,inspect = { viewing = total },edit = { editLimit(total) })
                 } else {
                     BudgetIntro { editing = Plan("", Cycle.MONTH, calendar.anchor(Cycle.MONTH,day), null) }
                 }
@@ -127,7 +128,7 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("添加限制", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text("分类与周期", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Box {
                         TextButton({ menu = true }) { Text("日期与复制  ▾") }
                         DropdownMenu(menu, { menu = false }) {
@@ -142,14 +143,14 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                         }
                     }
                 }
-                Text("任选一项开始。同一笔消费可以对照多项限额，总支出只算一次。",
+                Text("多项限额可同时使用，支出只算一次。",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val active = remember(plans,day,calendar) { plans.forDay(day,calendar) }
                 val categories = limits.filter { it.cycle == Cycle.MONTH && it.category.isNotEmpty() }
-                BudgetOption("01", "按分类", if (categories.isEmpty()) "例如，餐饮每月 ${model.selection.symbol}1,000" else "添加一个分类") { adding = Cycle.MONTH }
+                BudgetOption("01", "每月分类", if (categories.isEmpty()) "例如餐饮每月 ${model.selection.symbol}1,000" else "添加一个分类") { adding = Cycle.MONTH }
                 categories.forEach { limit -> Meter(model,limit,{ viewing = limit }) { editLimit(limit) } }
                 val weeks = limits.filter { it.span.days == 7 }
-                BudgetOption("02", "按周", if (weeks.isEmpty()) "例如，游戏每周 ${model.selection.symbol}120" else week.label()) { adding = Cycle.REPEAT }
+                BudgetOption("02", "每周限额", if (weeks.isEmpty()) "例如游戏每周 ${model.selection.symbol}120" else week.label()) { adding = Cycle.REPEAT }
                 weeks.forEach { limit ->
                     Meter(model,limit,{ viewing = limit }) { editLimit(limit) }
                     WeekBars(data,limit,day) { selected ->
@@ -158,7 +159,7 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                     }
                 }
                 val daily = active.filter { it.cycle == Cycle.WORKDAY || it.cycle == Cycle.WEEKEND }
-                BudgetOption("03", "工作日与周末", if (daily.isEmpty()) "例如，平日 ${model.selection.symbol}80，周末 ${model.selection.symbol}150" else "$date · " + if (work) "工作日" else "休息日") { adding = Cycle.WORKDAY }
+                BudgetOption("03", "工作日与周末", if (daily.isEmpty()) "例如平日 ${model.selection.symbol}80，周末 ${model.selection.symbol}150" else "$date · " + if (work) "工作日" else "休息日") { adding = Cycle.WORKDAY }
                 limits.filter { it.span.days == 1 }.forEach { limit -> Meter(model,limit,{ viewing = limit }) { editLimit(limit) } }
                 daily.filter { it.cycle == if (work) Cycle.WEEKEND else Cycle.WORKDAY }.forEach { other ->
                     TextButton({ editing = other }) { Text("${model.categoryName(other.category)} · ${cycles[other.cycle]} ${funds(other.cap!!,false)}  ›") }
@@ -200,18 +201,22 @@ private fun Meter(model: BookModel, limit: Allowance, inspect: () -> Unit, edit:
 }
 
 @Composable
-private fun Pace(data: Snapshot, total: Allowance, inspect: () -> Unit) {
+private fun Pace(data: Snapshot, total: Allowance, inspect: () -> Unit, edit: () -> Unit) {
     val points = remember(data,total) { data.spend.pace(total.span,LocalDate.now()) }
     Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(sceneInk,sceneAccent)),MaterialTheme.shapes.extraLarge)
         .clickable(onClick = inspect).padding(18.dp)) {
-        Text("本月预算 · " + if (total.used < 0) "净退款 ${funds(-total.used,false)}" else "已用 ${funds(total.used,false)}",
-            style = MaterialTheme.typography.bodyMedium,color = Color.White)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("月预算 ${funds(total.cap,false)}",Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,color = Color.White)
+            TextButton(edit,colors = ButtonDefaults.textButtonColors(contentColor = Color.White,
+                containerColor = Color.White.copy(alpha = .14f))) { Text("调整") }
+        }
         Text(balance(total.left),style = AmountStyle.copy(fontSize = 27.sp),color = Color.White)
         Canvas(Modifier.fillMaxWidth().height(104.dp).padding(vertical = 10.dp)) {
             val lo = minOf(0L,points.minOrNull() ?: 0L).toDouble()
             val hi = maxOf(1L,total.cap,points.maxOrNull() ?: 0L).toDouble()
             fun xy(i: Int, n: Long) = Offset(size.width*i/total.span.days, size.height*((hi-n)/(hi-lo)).toFloat())
-            drawLine(Amber,xy(0,0),xy(total.span.days,total.cap),2.dp.toPx(),pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f,9f)))
+            drawLine(Amber,xy(0,0),xy(total.span.days,total.cap),2.dp.toPx(),pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(),4.dp.toPx())))
             var last = xy(0,0)
             val area = Path().apply { moveTo(last.x,last.y) }
             points.forEachIndexed { i,n ->
@@ -226,7 +231,7 @@ private fun Pace(data: Snapshot, total: Allowance, inspect: () -> Unit) {
             if (points.isNotEmpty()) drawCircle(Color.White,4.dp.toPx(),last)
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("实线 · 累计支出",color = Color.White,style = MaterialTheme.typography.labelMedium)
+            Text(if (total.used < 0) "净退款 ${funds(-total.used,false)}" else "已用 ${funds(total.used,false)}",Modifier.weight(1f),color = Color.White,style = MaterialTheme.typography.labelMedium)
             Text("虚线 · 日均线",color = Amber,style = MaterialTheme.typography.labelMedium)
         }
     }

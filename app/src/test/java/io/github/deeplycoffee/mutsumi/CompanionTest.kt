@@ -21,6 +21,23 @@ class CompanionTest {
         assertNull(display.copy(artwork = false).artId(12,morning))
     }
 
+    @Test fun automaticRotationAndStageNeverMixArt() {
+        assertEquals("小睦账本",display.title)
+        assertEquals("墨提斯账本",display.copy(style = "Mortis·舞台").title)
+        val paintings = (1..5).map { display.copy(cover = it).artId(12,morning) }.toSet()
+        assertEquals(5,paintings.size)
+        assertEquals(paintings,(0L..4L).map { display.artId(12,morning.plusDays(it)) }.toSet())
+        for (cover in 0..7) {
+            val normal = display.copy(cover = cover)
+            val stage = normal.copy(style = "Mortis·舞台")
+            for (month in 1..12) {
+                assertNotEquals(R.drawable.mortis,normal.artId(month,morning))
+                assertEquals(R.drawable.mortis,stage.artId(month,morning))
+                assertNull(stage.copy(stageFolded = true).artId(month,morning))
+            }
+        }
+    }
+
     @Test fun privacyWinsOverWeatherBalanceAndSave() {
         val hidden = display.copy(privateMode = true)
         assertEquals("早。今天也慢慢来。",greeting(hidden,morning,-1,-1,true))

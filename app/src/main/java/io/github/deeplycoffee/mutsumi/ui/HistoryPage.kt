@@ -29,6 +29,9 @@ import io.github.deeplycoffee.mutsumi.ledger.Span
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import io.github.deeplycoffee.mutsumi.R
 import java.time.*
@@ -145,18 +148,25 @@ internal fun History(
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         IconButton({ move(-1) }, Modifier.semantics { contentDescription = "上一个$period" }) { Text("‹") }
+                        val away = month != calendar.monthOf(today) || mode == "周历" && today !in weekStart..weekStart.plusDays(6)
                         Text(if (month.year == today.year) "${month.monthValue}月" else "${month.year}\n${month.monthValue}月",
-                            style = MaterialTheme.typography.titleLarge)
+                            modifier = Modifier.heightIn(min = 48.dp).clickable(enabled = away,onClickLabel = "回到本月") {
+                                monthText = calendar.monthOf(today).toString()
+                                selectedDate = null
+                            }.wrapContentHeight(),color = if (away) colors.primary else colors.onSurface,
+                            style = MaterialTheme.typography.titleMedium)
                         IconButton({ move(1) }, Modifier.semantics { contentDescription = "下一个$period" }) { Text("›") }
-                        Spacer(Modifier.width(4.dp))
-                        listOf("列表", "周历", "月历").forEach { tab ->
-                            Box(Modifier.heightIn(min = 48.dp).weight(1f)
-                                .clickable { mode = tab }, contentAlignment = Alignment.Center) {
-                                Text(tab, Modifier.fillMaxWidth().background(
-                                    if (mode == tab) colors.primary else colors.primaryContainer, CircleShape)
-                                    .padding(vertical = 6.dp), textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (mode == tab) colors.onPrimary else colors.onPrimaryContainer)
+                        Row(Modifier.weight(1f).selectableGroup().padding(end = 12.dp).background(colors.surfaceContainer,CircleShape)
+                            .padding(horizontal = 3.dp)) {
+                            listOf("月历", "周历", "列表").forEach { tab ->
+                                Box(Modifier.heightIn(min = 48.dp).weight(1f)
+                                    .selectable(mode == tab,role = Role.Tab) { mode = tab }, contentAlignment = Alignment.Center) {
+                                    Text(tab, Modifier.fillMaxWidth().background(
+                                        if (mode == tab) colors.primary else Color.Transparent, CircleShape)
+                                        .padding(vertical = 6.dp), textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (mode == tab) colors.onPrimary else colors.onSurfaceVariant)
+                                }
                             }
                         }
                     }

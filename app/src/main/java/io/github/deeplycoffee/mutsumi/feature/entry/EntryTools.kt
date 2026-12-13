@@ -15,9 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.layout.ContentScale
-import io.github.deeplycoffee.mutsumi.R
 import io.github.deeplycoffee.mutsumi.BookModel
 import io.github.deeplycoffee.mutsumi.data.QuickTemplate
 import io.github.deeplycoffee.mutsumi.ledger.Kind
@@ -49,12 +46,12 @@ internal fun EntryTools(model: BookModel, close: () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = Margin).imePadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (model.display.artwork && model.display.company > 0) {
-                Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(CoverInk)) {
-                    Image(painterResource(R.drawable.rain), null, Modifier.matchParentSize(),
-                        alignment = Alignment.CenterEnd, contentScale = ContentScale.Crop)
+            val art = currentArt(model.display,java.time.LocalDate.now().monthValue)
+            if (art != null) {
+                Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(sceneInk)) {
+                    CoverPainting(art,model.display.motion,Modifier.matchParentSize())
                     Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(
-                        listOf(CoverInk, CoverInk.copy(alpha = .68f), Color.Transparent))).padding(16.dp)) {
+                        listOf(sceneInk, sceneInk.copy(alpha = .68f), Color.Transparent))).padding(16.dp)) {
                         Text("快捷补记", style = MaterialTheme.typography.headlineMedium, color = Color.White)
                         Spacer(Modifier.height(8.dp))
                         Box(Modifier.size(34.dp, 2.dp).background(Amber))
