@@ -20,7 +20,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+data class SharedInput(val image: android.net.Uri? = null, val text: String? = null, val bill: android.net.Uri? = null)
 
 data class Display(
     val privateMode: Boolean = false,
@@ -58,12 +61,32 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     }
     val recentShops = observeInbox { recentShops(System.currentTimeMillis() - RETENTION) }
 
-    suspend fun previewWechat(input: java.io.InputStream) = withContext(Dispatchers.IO) {
-        app.database.previewWechat(io.github.deeplycoffee.mutsumi.capture.WechatSheet.read(input))
+    val templates = observeInbox { templates() }
+    val batches = observeInbox { batches() }
+
+    suspend fun changeTemplate(item: QuickTemplate, remove: Boolean) = withContext(Dispatchers.IO) {
+        val dao = app.database.inbox()
+        if (remove) dao.deleteTemplate(item) else dao.saveTemplate(item)
     }
 
-    suspend fun queueFile(lines: List<ImportLine>, overrides: Map<String, String?>) =
-        withContext(Dispatchers.IO) { app.database.queueWechat(lines, overrides) }
+    suspend fun undoBatch(id: String) = withContext(Dispatchers.IO) {
+        app.database.undoBatch(id)
+    }.also { if (it > 0) invalidateHistory() }
+
+    suspend fun previewFile(file: io.github.deeplycoffee.mutsumi.capture.BillFile, mapping: Map<String, Int>) =
+        withContext(Dispatchers.IO) {
+            val job = coroutineContext[kotlinx.coroutines.Job]!!
+            app.database.previewWechat(file.preview(mapping) { job.ensureActive() })
+        }
+
+    suspend fun correctFile(sheet: io.github.deeplycoffee.mutsumi.capture.SheetPreview,
+        payment: io.github.deeplycoffee.mutsumi.capture.Payment, day: java.time.LocalDate, value: String) =
+        withContext(Dispatchers.IO) { app.database.previewWechat(sheet.correct(payment, day, value)) }
+
+    suspend fun queueFile(lines: List<ImportLine>, overrides: Map<String, String?>, account: String?,
+        progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        app.database.queueWechat(lines, overrides, account, progress)
+    }
 
     val pending = observeInbox { count() }
     val rules = observeInbox { rules() }
@@ -86,9 +109,9 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             note = row.note, date = date)
         return LedgerWriter(db).save(request).also { if (it) invalidateHistory() }
     }
-    suspend fun merge(row: Candidate, target: String, minor: Long? = row.minor) = withContext(Dispatchers.IO) {
-        app.database.merge(row, target, minor).also { if (it) reminder.dismiss(row.id) }
-    }
+    suspend fun merge(row: Candidate, target: String, minor: Long? = row.minor, complete: Boolean = false) = withContext(Dispatchers.IO) {
+        app.database.merge(row, target, minor, complete).also { if (it) reminder.dismiss(row.id) }
+    }.also { if (it && complete) invalidateHistory() }
     suspend fun undo(row: Candidate): Boolean {
         val db = withContext(Dispatchers.IO) { app.database }
         return db.undo(row).also { if (it) invalidateHistory() }
@@ -159,9 +182,26 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         existingBudget = limit
         val last = preferences.getString("recentAccount", "cash")
         draft = Draft(account = choices.find { it.id == last && !it.archived }?.id ?: "cash")
+        if (!open) shared = null
         editing = open
         amount = ""
         error = null
+    }
+
+    var shared by mutableStateOf<SharedInput?>(null)
+
+    fun share(input: SharedInput) {
+        if (saving || budgetMonth != null || display.privateMode) return
+        edit(true)
+        if (editing) shared = input
+    }
+
+    fun applyInput(next: Draft, value: String) {
+        if (saving || !editing || budgetMonth != null) return
+        val active = choices.filterNot { it.archived }
+        updateDraft(next.copy(account = active.find { it.id == next.account && it.type.account }?.id ?: "cash",
+            category = active.find { it.id == next.category }?.id))
+        amount = value
     }
 
     var amount by mutableStateOf("")
@@ -247,6 +287,19 @@ class BookModel(application: Application) : AndroidViewModel(application) {
                 if (request == historyRequest) historyLoading = false
             }
         }
+    }
+
+    suspend fun selectedRows(ids: List<String>) = withContext(Dispatchers.IO) {
+        LedgerWriter(app.database).selectedRows(ids).also { require(it.size == ids.size) }
+    }
+
+    suspend fun recategorize(before: List<EntryRow>, category: String?) = withContext(Dispatchers.IO) {
+        LedgerWriter(app.database).recategorize(before, category)
+    }.also { invalidateHistory() }
+
+    suspend fun undoCategories(after: List<EntryRow>, before: List<EntryRow>) {
+        withContext(Dispatchers.IO) { LedgerWriter(app.database).replaceCategories(after, before) }
+        invalidateHistory()
     }
 
     suspend fun voidHistory(ids: List<String>): Boolean = withContext(Dispatchers.IO) {

@@ -109,10 +109,14 @@ internal fun QuickFields(model: BookModel) {
                 }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
                     datePicker.maxDate = System.currentTimeMillis()
                 }.show()
-            }, modifier = Modifier.weight(1f)) {
+            }, modifier = Modifier.weight(if (d.kind.movesFunds) 1.5f else 1.35f), contentPadding = PaddingValues(2.dp)) {
                 Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (d.date == LocalDate.now()) "今天  ˅" else d.date.toString())
+                Text(when {
+                    d.date == LocalDate.now() -> "今天  ˅"
+                    d.date.year == LocalDate.now().year -> "${d.date.monthValue}月${d.date.dayOfMonth}日"
+                    else -> d.date.toString()
+                })
             }
             if (d.kind.movesFunds) TextButton(onClick = { field = Field.FEE }, modifier = Modifier.weight(1f)) {
                 Text(if (d.fee.isBlank() || hidden) "手续费" else "费 ¥${d.fee}")

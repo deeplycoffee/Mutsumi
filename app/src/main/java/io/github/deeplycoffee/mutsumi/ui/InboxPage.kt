@@ -70,7 +70,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Un
             if (records != null && rows.isEmpty()) Text(if (filter != 0) "没有符合条件的提醒" else if (pending) "已全部核对" else "暂无识别记录", Modifier.padding(Margin))
         }
         items(rows.take(limit), key = { it.id }) { row ->
-            val kind = if (row.refund) "退款" else "支出"
+            val kind = if (row.refund) "退款" else if (row.income) "收入" else "支出"
             val matches by key(row.minor, row.state, hidden) {
                 if (row.state == "待确认" && row.minor != null && !hidden)
                     remember { model.matches(row, row.minor).catch { message = "比对失败，请重新核对" } }.collectAsState(emptyList())
@@ -92,7 +92,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Un
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (hidden) kind else row.merchant ?: if (!row.refund && row.state == "待确认") "待补商家" else kind, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(if (hidden) kind else row.merchant ?: if (!row.refund && row.state == "待确认") (if (row.income) "待补来源" else "待补商家") else kind, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         MoneyText(row.minor?.let { yuan(it, hidden) } ?: "待补全", row.refund)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,7 +113,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Un
     }
     if (!hidden) undo?.let { row ->
         AlertDialog(onDismissRequest = { undo = null }, title = { Text("退回待确认？") },
-            text = { Text(if (row.entryId == null || row.state == "已合并") "保留原有流水，余额不变。"
+            text = { Text(if (row.previousNote != null) "还原原流水备注，余额不变。" else if (row.entryId == null || row.state == "已合并") "保留原有流水，余额不变。"
                 else "同时撤销这笔流水，重新计算余额与预算。商家规则保留。") },
             confirmButton = { TextButton({
                 undo = null
@@ -139,8 +139,8 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Un
 private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
     val choices = model.choices.filterNot { it.archived }
     val accounts = choices.filter { it.type.account }
-    val categories = choices.filter { it.type == Group.EXPENSE }
-    var account by remember { mutableStateOf(accounts.find { it.id == row.source.account }?.id) }
+    val categories = choices.filter { it.type == if (row.income) Group.INCOME else Group.EXPENSE }
+    var account by remember { mutableStateOf(accounts.find { it.id == (row.proposedAccount ?: row.source.account) }?.id) }
     var category by remember { mutableStateOf(categories.find { it.id == row.category }?.id) }
     var amount by remember { mutableStateOf(row.minor?.let { Money(it, "CNY").decimal() }.orEmpty()) }
     var rule by remember { mutableStateOf(false) }
@@ -189,7 +189,7 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = Margin).imePadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (row.refund) "核对退款" else "核对支出", style = MaterialTheme.typography.headlineMedium)
+            Text(if (row.refund) "核对退款" else if (row.income) "核对收入" else "核对支出", style = MaterialTheme.typography.headlineMedium)
             Text(row.source.title + " · " + stamp(row.time, row.zone), style = MaterialTheme.typography.bodyMedium)
             if (!matches.isNullOrEmpty()) {
                 Text("分别保留将新增一笔，以下流水仍保留")
@@ -207,13 +207,13 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
             OutlinedTextField(amount, {
                 if (it != amount && paired != null) { paired = null; changeShop(row.merchant.orEmpty()) }
                 amount = it.take(18)
-            }, Modifier.fillMaxWidth(), label = { Text(if (row.refund) "退款金额（元）" else "支出金额（元）") },
+            }, Modifier.fillMaxWidth(), label = { Text(if (row.refund) "退款金额（元）" else if (row.income) "收入金额（元）" else "支出金额（元）") },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             if (row.refund) OriginalPicker(model, row, original) { original = it }
             else {
                 OutlinedTextField(shop, ::changeShop, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("商家（选填）") }, placeholder = { Text("只收到金额？也可以直接选分类") })
-                if (row.merchant == null && recent.isNotEmpty()) {
+                if (!row.income && row.merchant == null && recent.isNotEmpty()) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("最近", style = MaterialTheme.typography.labelMedium)
@@ -234,8 +234,8 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
                 }
                 HistoryPicker("账户", accounts.find { it.id == account }?.name ?: "请选择",
                     accounts.map { it.name to it.id }) { account = it }
-                ExpensePicker(model, category) { category = it; chosenCategory = true }
-                if (category != null && shop.isNotBlank()) Option("记住商家分类", "仅用于之后的提醒", rule) { rule = it }
+                ExpensePicker(model, category, row.income) { category = it; chosenCategory = true }
+                if (!row.income && category != null && shop.isNotBlank()) Option("记住商家分类", "仅用于之后的提醒", rule) { rule = it }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button({ submit(false) }, Modifier.fillMaxWidth(), enabled = !busy && matches != null) {
@@ -250,8 +250,9 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
 }
 
 @Composable
-internal fun ExpensePicker(model: BookModel, current: String?, choose: (String?) -> Unit) {
-    val options = model.choices.filter { !it.archived && it.type == Group.EXPENSE }
+internal fun ExpensePicker(model: BookModel, current: String?, income: Boolean = false, choose: (String?) -> Unit) {
+    val group = if (income) Group.INCOME else Group.EXPENSE
+    val options = model.choices.filter { !it.archived && it.type == group }
     var adding by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
@@ -265,7 +266,7 @@ internal fun ExpensePicker(model: BookModel, current: String?, choose: (String?)
         var busy by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
-        AlertDialog(onDismissRequest = { if (!busy) adding = false }, title = { Text("新增支出分类") },
+        AlertDialog(onDismissRequest = { if (!busy) adding = false }, title = { Text("新增" + group.label) },
             text = {
                 OutlinedTextField(name, { name = it.take(16); failed = false }, singleLine = true,
                     label = { Text("分类名称") }, isError = failed,
@@ -273,7 +274,7 @@ internal fun ExpensePicker(model: BookModel, current: String?, choose: (String?)
             }, confirmButton = {
                 Button({
                     busy = true
-                    val item = Choice(java.util.UUID.randomUUID().toString(), Group.EXPENSE, name.trim())
+                    val item = Choice(java.util.UUID.randomUUID().toString(), group, name.trim())
                     scope.launch {
                         failed = !model.storeChoice(item)
                         if (!failed) { choose(item.id); adding = false }

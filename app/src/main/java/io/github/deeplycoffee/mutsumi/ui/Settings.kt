@@ -59,7 +59,7 @@ internal fun Settings(model: BookModel) {
                 FilledTonalButton({ inbox = true }, Modifier.weight(1f)) { Text("待确认") }
                 OutlinedButton({ inbox = false }, Modifier.weight(1f)) { Text("识别记录") }
             }
-            WechatFile(model)
+            BillImport(model)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))

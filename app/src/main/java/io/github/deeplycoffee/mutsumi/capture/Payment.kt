@@ -8,6 +8,7 @@ enum class Source(val appId: String, val title: String, val account: String) {
     WeChat("com.tencent.mm", "微信支付", "wechat"),
     Alipay("com.eg.android.AlipayGphone", "支付宝", "alipay"),
     Bank("cmb.pb", "招商银行", "bank"),
+    File("local-file", "账单文件", "cash"),
     Sms("bank-sms", "银行短信", "bank"),
     Receipt("wechat-page", "微信成功页", "wechat"),
     AlipayReceipt("alipay-page", "支付宝成功页", "alipay");
@@ -17,7 +18,7 @@ enum class Source(val appId: String, val title: String, val account: String) {
 
 data class Payment(val id: String, val source: Source, val time: Long, val zone: String,
     val minor: Long?, val merchant: String?, val version: Int = 2,
-    val eventId: String = id, val orderId: String? = null, val refund: Boolean = false)
+    val eventId: String = id, val orderId: String? = null, val refund: Boolean = false, val income: Boolean = false)
 
 // Only accept complete, anchored CNY templates. Never persist notification text.
 object PaymentParser {
@@ -51,7 +52,7 @@ object PaymentParser {
         order: String = "", refund: Boolean = false): Payment {
         val direction = if (refund) "refund" else "debit"
         fun hash(value: String) = MessageDigest.getInstance("SHA-256")
-            .digest("${source.appId}/$direction/$value".toByteArray()).joinToString("") { "%02x".format(it) }
+            .digest("${source.appId}/$direction/$value".toByteArray()).joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
         val eventId = hash("event/$key/$time")
         val orderId = order.takeIf { it.isNotEmpty() }?.let { hash("order/$it") }
         return Payment(orderId ?: eventId, source, time, ZoneId.systemDefault().id, minor, merchant,

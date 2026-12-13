@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.deeplycoffee.mutsumi.BookModel
+import io.github.deeplycoffee.mutsumi.data.canComplete
 import io.github.deeplycoffee.mutsumi.data.*
 import io.github.deeplycoffee.mutsumi.ledger.Money
 import java.time.LocalDate
@@ -31,8 +32,9 @@ internal fun Comparison(model: BookModel, row: Candidate, matches: List<EntryRow
     val colors = MaterialTheme.colorScheme
     var selected by remember(matches) { mutableStateOf(matches.singleOrNull()?.id) }
     val target = matches.find { it.id == selected }
+    var complete by remember(target) { mutableStateOf(false) }
     val amount = requireNotNull(row.minor)
-    val kind = if (row.refund) "退款" else "消费"
+    val kind = if (row.refund) "退款" else if (row.income) "收入" else "消费"
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     fun decide(ignore: Boolean) {
@@ -41,7 +43,7 @@ internal fun Comparison(model: BookModel, row: Candidate, matches: List<EntryRow
         scope.launch {
             val ok = runCatching {
                 if (ignore) model.resolve(row, null, "", null, false, null, emptyList())
-                else model.merge(row, requireNotNull(selected))
+                else model.merge(row, requireNotNull(selected), complete = complete)
             }.getOrDefault(false)
             busy = false
             done(if (!ok) "记录已变化，请重新核对" else if (ignore) "已忽略" else "已合并，余额不变")
@@ -73,6 +75,7 @@ internal fun Comparison(model: BookModel, row: Candidate, matches: List<EntryRow
                 }
             }
         }
+        if (target?.canComplete(row) == true) Option("补全商家", "合并时写入原流水备注，撤回时还原", complete) { complete = it }
         SectionLabel("合并后只记 ${yuan(amount, false)}  ·  保留来源")
         Button({ decide(false) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = target != null && !busy) {
             Text("合并为一笔")

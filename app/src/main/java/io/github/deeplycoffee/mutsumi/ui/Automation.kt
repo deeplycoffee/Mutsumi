@@ -173,7 +173,7 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 runCatching { context.startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
                     .onFailure { message = "请从系统无障碍设置中管理小睦账本" }
             }) { Text(if (pageConnected) "管理系统无障碍授权" else "连接支付成功页") }
-            WechatFile(model)
+            BillImport(model)
             val reminder = model.reminder
             var remind by remember { mutableStateOf(reminder.enabled) }
             val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -211,7 +211,7 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 TextButton({ ChannelCheck.finish() }) { Text("结束并清除") }
             } else if ((granted && enabled && connected) || (receipt && pageConnected)) {
                 TextButton({
-                    val sources = Source.entries.filter { settings.enabled(it) && (if (it.isPage) pageConnected else enabled && granted && connected) }
+                    val sources = Source.entries.filter { it != Source.File && settings.enabled(it) && (if (it.isPage) pageConnected else enabled && granted && connected) }
                     if (sources.isEmpty()) message = "请先开启一个支付来源"
                     else { message = null; ChannelCheck.start(sources) }
                 }) { Text("检测支付页与通知 · 5 分钟") }

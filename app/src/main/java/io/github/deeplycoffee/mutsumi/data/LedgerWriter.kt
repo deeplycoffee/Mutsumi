@@ -40,6 +40,42 @@ class LedgerWriter(
         true
     }
 
+    internal suspend fun replaceNote(id: String, expected: String, note: String): Boolean = db.withTransaction {
+        val entry = db.entries().find(id) ?: return@withTransaction false
+        if (entry.note != expected || entry.voided || entry.book != "personal" || note.length > 160)
+            return@withTransaction false
+        db.entries().update(listOf(entry.copy(note = note)))
+        true
+    }
+
+    suspend fun recategorize(before: List<EntryRow>, category: String?): List<EntryRow> = db.withTransaction {
+        require(before.isNotEmpty())
+        val kind = before.first().kind
+        require(kind == Kind.INCOME || kind == Kind.EXPENSE)
+        require(before.all { it.kind == kind && !it.voided && it.book == "personal" })
+        if (category != null) {
+            val choice = requireNotNull(db.choices().find(category))
+            require(!choice.archived && choice.type == if (kind == Kind.INCOME) Group.INCOME else Group.EXPENSE)
+        }
+        val after = before.map { it.copy(category = category) }
+        replaceCategories(before, after)
+        after
+    }
+
+    suspend fun replaceCategories(expected: List<EntryRow>, target: List<EntryRow>) = db.withTransaction {
+        require(expected.size == target.size && expected.isNotEmpty())
+        val current = selectedRows(expected.map { it.id }).associateBy { it.id }
+        require(current.size == expected.size)
+        expected.forEachIndexed { index, row ->
+            require(current[row.id] == row && !row.voided && row.book == "personal")
+            require(row.kind == Kind.EXPENSE || row.kind == Kind.INCOME)
+            require(target[index].copy(category = row.category) == row)
+        }
+        db.entries().update(target)
+    }
+
+    suspend fun selectedRows(ids: List<String>) = ids.distinct().chunked(400).flatMap { db.entries().findAll(it) }
+
     suspend fun void(ids: List<String>): Boolean = setVoided(ids, expected = false, voided = true)
 
     suspend fun restore(ids: List<String>): Boolean = setVoided(ids, expected = true, voided = false)
@@ -49,7 +85,7 @@ class LedgerWriter(
             val selected = ids.distinct()
             if (selected.isEmpty()) return@withTransaction false
             val entries = db.entries()
-            val rows = entries.findAll(selected)
+            val rows = selectedRows(selected)
             if (rows.size != selected.size || rows.any { it.book != "personal" || it.voided != expected }) {
                 return@withTransaction false
             }

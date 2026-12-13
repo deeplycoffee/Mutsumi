@@ -172,4 +172,93 @@ class ReconcileTest {
         assertEquals(3, previewWechat(file).known)
         assertEquals(0L, entries().netExpense("CNY"))
     }
+
+    @Test fun batchUndoProtectsExistingAndEditedRows() = scenario {
+        val writer = LedgerWriter(this)
+        writer.save(Request("manual", Kind.EXPENSE, amount))
+        val file = BillFile.read(("日期,收支,金额,订单号\n2026-01-01,支出,28,A\n2026-01-02,支出,28,B\n" +
+            "2026-01-03,收入,28,C").byteInputStream()).preview()
+        val lines = previewWechat(file).lines
+        assertEquals(3, queueWechat(lines, emptyMap(), "wechat"))
+        val batch = inbox().batches().first().single()
+        val rows = inbox().batchRows(batch.batch).sortedBy { it.time }
+        assertTrue(resolve(rows.first(), amount, "wechat", null, false))
+        assertTrue(resolve(rows.last(), amount, "wechat", null, false))
+        val original = entries().find(inbox().find(rows.first().id)!!.entryId!!)!!
+        val edited = writer.recategorize(listOf(original), "food")
+        assertEquals(2, undoBatch(batch.batch))
+        assertEquals(5600L, entries().netExpense("CNY"))
+        assertEquals(-2800L, entries().balance("wechat", "CNY"))
+        assertEquals(2, queueWechat(lines, emptyMap()))
+        writer.replaceCategories(edited, listOf(original))
+        assertEquals(original, entries().find(original.id))
+        assertTrue(runCatching { writer.replaceCategories(edited, listOf(original)) }.isFailure)
+        assertFalse(entries().find("manual")!!.voided)
+    }
+
+    @Test fun offlineOcrReadsSyntheticAmount() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bitmap = android.graphics.Bitmap.createBitmap(720, 240, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 90f }
+        canvas.drawText("36.00", 110f, 150f, paint)
+        val text = ReceiptOcr.recognize(context, bitmap)
+        assertTrue(text, text.contains("36.00"))
+    }
+
+    @Test fun tenThousandRowsCancelRetryAndUndo() = scenario {
+        val bytes = buildString {
+            appendLine("日期,收支,金额,商家,订单号")
+            repeat(10000) { appendLine("2026-02-01,支出,${it+1}.00,咖啡,TEST$it") }
+        }.toByteArray()
+        val startMs = android.os.SystemClock.elapsedRealtime()
+        val preview = previewWechat(BillFile.read(bytes.inputStream()).preview())
+        val readMs = android.os.SystemClock.elapsedRealtime() - startMs
+        assertEquals(10000, preview.fresh.size)
+        assertTrue(runCatching {
+            queueWechat(preview.lines, emptyMap()) { throw CancellationException() }
+        }.isFailure)
+        assertEquals(0, inbox().count().first())
+        val writeStart = android.os.SystemClock.elapsedRealtime()
+        assertEquals(10000, queueWechat(preview.lines, emptyMap()))
+        val writeMs = android.os.SystemClock.elapsedRealtime() - writeStart
+        android.util.Log.i("ImportTiming", "read=$readMs write=$writeMs")
+        assertEquals(0, queueWechat(preview.lines, emptyMap()))
+        assertEquals(10000, undoBatch(inbox().batches().first().single().batch))
+        assertEquals(0, inbox().count().first())
+    }
+
+    @Test fun explicitMerchantCompletionRestoresManualNoteOnBatchUndo() = scenario {
+        val writer = LedgerWriter(this)
+        writer.save(Request("manual", Kind.EXPENSE, amount, date = LocalDate.of(2026,1,31)))
+        val file = BillFile.read("日期,收支,金额,商家,订单号\n2026-01-31,支出,28,雨窗咖啡,A".byteInputStream()).preview()
+        val preview = previewWechat(file)
+        assertEquals(1, preview.possible)
+        assertEquals(1, queueWechat(preview.lines, emptyMap()))
+        val batch = inbox().batches().first().single()
+        assertTrue(merge(inbox().batchRows(batch.batch).single(), "manual", complete = true))
+        assertEquals("雨窗咖啡", entries().find("manual")!!.note)
+        assertEquals(1, undoBatch(batch.batch))
+        assertEquals("", entries().find("manual")!!.note)
+        assertEquals(2800L, entries().netExpense("CNY"))
+    }
+
+    @Test fun templatesAndOverlappingImports() = scenario {
+        val template = QuickTemplate("通勤", false, "alipay", "ride", "36")
+        inbox().saveTemplate(template)
+        assertEquals(template, inbox().templates().first().single())
+        inbox().deleteTemplate(template)
+        assertTrue(inbox().templates().first().isEmpty())
+        val header = "日期,收支,金额,订单号\n"
+        val a = "2026-01-01,支出,10,A\n"
+        val b = "2026-01-02,支出,11,B\n"
+        val c = "2026-01-03,支出,12,C\n"
+        fun sheet(body: String) = BillFile.read((header + body).byteInputStream()).preview()
+        assertEquals(2, queueWechat(previewWechat(sheet(a+b)).lines, emptyMap()))
+        val second = previewWechat(sheet(b+c))
+        assertEquals(1, second.known)
+        assertEquals(1, queueWechat(second.lines, emptyMap()))
+        assertEquals(3, inbox().count().first())
+    }
 }

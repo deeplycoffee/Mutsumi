@@ -16,6 +16,7 @@ android {
         versionName = "0.2.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    packaging.jniLibs.useLegacyPackaging = true
     buildFeatures { compose = true }
     sourceSets.getByName("androidTest").assets.srcDir("schemas")
     compileOptions {
@@ -27,6 +28,7 @@ android {
 ksp { arg("room.schemaLocation", file("schemas").absolutePath) }
 
 dependencies {
+    implementation(libs.ocr)
     implementation(project(":ledger"))
     implementation(libs.activity)
     implementation(libs.viewmodel)

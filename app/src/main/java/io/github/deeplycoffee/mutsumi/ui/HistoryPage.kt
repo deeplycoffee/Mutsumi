@@ -21,6 +21,7 @@ import io.github.deeplycoffee.mutsumi.BookModel
 import io.github.deeplycoffee.mutsumi.Display
 import io.github.deeplycoffee.mutsumi.data.Choice
 import io.github.deeplycoffee.mutsumi.data.DayTotal
+import io.github.deeplycoffee.mutsumi.data.EntryRow
 import io.github.deeplycoffee.mutsumi.data.Group
 import io.github.deeplycoffee.mutsumi.data.HistoryFilter
 import io.github.deeplycoffee.mutsumi.ledger.Kind
@@ -56,13 +57,15 @@ internal fun History(
     var selectedIds by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var lastVoided by remember { mutableStateOf<List<String>>(emptyList()) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
-    var confirmVoid by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<List<EntryRow>?>(null) }
+    var lastEdit by remember { mutableStateOf<Pair<List<EntryRow>,List<EntryRow>>?>(null) }
+    var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val month = remember(monthText) { YearMonth.parse(monthText) }
     val kind = kindName?.let { runCatching { Kind.valueOf(it) }.getOrNull() }
     val anchor = selectedDate?.let(LocalDate::parse) ?: today.takeIf { YearMonth.from(it) == month } ?: month.atDay(1)
     LaunchedEffect(display.privateMode) {
-        if (display.privateMode) { query = ""; searching = false }
+        if (display.privateMode) { query = ""; searching = false; selecting = false; selectedIds = emptyList() }
     }
     val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
     val filter = HistoryFilter(
@@ -90,171 +93,213 @@ internal fun History(
         else -> "本月"
     }
 
-    LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = Section)) {
-        item {
-            BookHeader(if (selecting) "已选 ${selectedIds.size} 笔" else "流水") {
-                if (!display.privateMode) IconButton(onClick = { searching = !searching; query = "" }) {
-                    Icon(Icons.Outlined.Search, "搜索")
-                }
-                IconButton(onClick = { showFilters = true }) {
-                    Icon(painterResource(R.drawable.ic_filter), "筛选", tint = if (filter.active) colors.primary else colors.onSurface)
-                }
-                TextButton(onClick = {
-                    selecting = !selecting
-                    selectedIds = emptyList()
-                }) { Text(if (selecting) "完成" else "多选") }
-            }
-        }
-        if (unavailable) {
-            item { Text("账本暂时无法打开。请解锁设备后重启应用，保留本机数据。", Modifier.padding(Margin)) }
-        } else {
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f), state = scroll, contentPadding = PaddingValues(bottom = Section)) {
             item {
-                fun move(step: Long) {
-                    if (mode == "周历") {
-                        val date = anchor.plusWeeks(step)
+                BookHeader(if (selecting) "已选 ${selectedIds.size} 笔" else "流水") {
+                    if (!display.privateMode) IconButton(onClick = { searching = !searching; query = "" }) {
+                        Icon(Icons.Outlined.Search, "搜索")
+                    }
+                    IconButton(onClick = { showFilters = true }) {
+                        Icon(painterResource(R.drawable.ic_filter), "筛选", tint = if (filter.active) colors.primary else colors.onSurface)
+                    }
+                    if (!display.privateMode) TextButton(onClick = {
+                        selecting = !selecting
+                        selectedIds = emptyList()
+                    }) { Text(if (selecting) "完成" else "多选") }
+                }
+            }
+            if (unavailable) {
+                item { Text("账本暂时无法打开。请解锁设备后重启应用，保留本机数据。", Modifier.padding(Margin)) }
+            } else {
+                item {
+                    fun move(step: Long) {
+                        if (mode == "周历") {
+                            val date = anchor.plusWeeks(step)
+                            selectedDate = date.toString()
+                            monthText = YearMonth.from(date).toString()
+                        } else {
+                            monthText = month.plusMonths(step).toString()
+                            selectedDate = null
+                        }
+                    }
+                    val period = if (mode == "周历") "星期" else "月份"
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ move(-1) }, Modifier.semantics { contentDescription = "上一个$period" }) { Text("‹") }
+                        Text(if (month.year == today.year) "${month.monthValue}月" else "${month.year}\n${month.monthValue}月",
+                            style = MaterialTheme.typography.titleLarge)
+                        IconButton({ move(1) }, Modifier.semantics { contentDescription = "下一个$period" }) { Text("›") }
+                        Spacer(Modifier.width(4.dp))
+                        listOf("列表", "周历", "月历").forEach { tab ->
+                            Box(Modifier.heightIn(min = 48.dp).weight(1f)
+                                .clickable { mode = tab }, contentAlignment = Alignment.Center) {
+                                Text(tab, Modifier.fillMaxWidth().background(
+                                    if (mode == tab) colors.primary else colors.primaryContainer, CircleShape)
+                                    .padding(vertical = 6.dp), textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (mode == tab) colors.onPrimary else colors.onPrimaryContainer)
+                            }
+                        }
+                    }
+                }
+                if (searching && !display.privateMode) item {
+                    OutlinedTextField(query, { query = it.take(80) }, Modifier.fillMaxWidth().padding(horizontal = Margin),
+                        singleLine = true, label = { Text("搜索备注") })
+                }
+                if (mode == "月历") item {
+                    MonthCalendar(month, calendarDaily, selectedDate) { date ->
+                        selectedDate = if (selectedDate == date.toString()) null else date.toString()
+                    }
+                }
+                if (mode == "周历") item {
+                    WeekCalendar(weekStart, daily, anchor.toString()) { date ->
                         selectedDate = date.toString()
                         monthText = YearMonth.from(date).toString()
-                    } else {
-                        monthText = month.plusMonths(step).toString()
-                        selectedDate = null
+                        mode = "列表"
                     }
                 }
-                val period = if (mode == "周历") "星期" else "月份"
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                item {
+                    Surface(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 8.dp),
+                        shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLowest, tonalElevation = 1.dp) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${periodLabel}支出", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                Text(yuan(expense, display.privateMode), style = MaterialTheme.typography.titleLarge)
+                            }
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text("${periodLabel}收入", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                Text(yuan(income, display.privateMode), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End,
+                                    color = colors.primary)
+                            }
+                        }
+                    }
+                }
+                if (filter.active || selectedDate != null && mode != "周历") item {
+                    Row(Modifier.padding(horizontal = Margin), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (selectedDate != null && mode != "周历") selectedDate.orEmpty() else "已应用筛选", Modifier.weight(1f), color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = {
+                            selectedDate = null
+                            kindName = null
+                            account = null
+                            category = null
+                            query = ""
+                            showVoided = false
+                        }) { Text("清除") }
+                    }
+                }
+                if (lastVoided.isNotEmpty() || actionMessage != null) item {
+                    Surface(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 4.dp),
+                        color = colors.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+                        Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(actionMessage ?: "已撤销 ${lastVoided.size} 笔", Modifier.weight(1f),
+                                color = colors.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
+                            lastEdit?.let { edit ->
+                                TextButton({
+                                    scope.launch {
+                                        actionMessage = runCatching { model.undoCategories(edit.second, edit.first) }
+                                            .fold({ "已撤回改类" }, { "流水已变更，未覆盖" })
+                                        lastEdit = null
+                                    }
+                                }) { Text("撤回改类") }
+                            }
+                            if (lastVoided.isNotEmpty()) TextButton(onClick = {
+                                scope.launch {
+                                    val restored = runCatching { model.restoreHistory(lastVoided) }.getOrDefault(false)
+                                    actionMessage = if (restored) "已恢复 ${lastVoided.size} 笔" else "无法恢复：关联记录状态已变化"
+                                    if (restored) {
+                                        lastVoided = emptyList()
+                                        selecting = false
+                                        selectedIds = emptyList()
+                                        model.loadHistory(filter)
+                                    }
+                                }
+                            }) { Text("恢复") }
+                        }
+                    }
+                }
+                model.historyError?.let { error ->
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(Margin), verticalAlignment = Alignment.CenterVertically) {
+                            Text(error, Modifier.weight(1f), color = colors.error)
+                            TextButton(onClick = { model.loadHistory(filter) }) { Text("重试") }
+                        }
+                    }
+                }
+                if (model.historyLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (entries.isEmpty() && !model.historyLoading && model.historyError == null) item {
+                    Text(if (filter.active) "没有符合条件的流水。" else "还没有流水，点下方 ＋ 记一笔。",
+                        Modifier.padding(horizontal = Margin, vertical = 20.dp), color = colors.onSurfaceVariant)
+                }
+                entries.groupBy { it.bookDate }.forEach { (date, datedEntries) ->
+                    item(key = "date:$date") {
+                        val total = daily[date]
+                        Text(buildString {
+                            append(LocalDate.parse(date).format(DateTimeFormatter.ofPattern("M月d日 · EEEE", java.util.Locale.CHINA)))
+                            if (total != null) {
+                                if (total.expense != 0L || total.income == 0L) append("   支出 ${yuan(total.expense, display.privateMode)}")
+                                if (total.income != 0L) append("   收入 ${yuan(total.income, display.privateMode)}")
+                            }
+                        }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            .fillMaxWidth().background(colors.primaryContainer, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
+                    }
+                    items(datedEntries, key = { it.id }) { entry ->
+                        TransactionRow(entry, display.privateMode, false, choices,
+                            selectionMode = selecting, selected = entry.id in selectedIds,
+                            onClick = if (selecting) ({
+                                selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
+                            }) else if (entry.voided && !selecting) ({ restoreId = entry.id })
+                            else if (!display.privateMode && !selecting && entry.kind == Kind.EXPENSE) ({ refund = entry }) else null)
+                    }
+                }
+                if (display.artwork && entries.isNotEmpty() && !model.historyHasMore && !selecting) item {
+                    Peek()
+                }
+                if (model.historyHasMore) item {
+                    TextButton(onClick = { model.loadHistory(filter, append = true) },
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp)) { Text("加载更多流水") }
+                }
+            }
+        }
+
+        if (selecting) {
+            Surface(color = colors.surfaceContainer) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ move(-1) }, Modifier.semantics { contentDescription = "上一个$period" }) { Text("‹") }
-                    Text(if (month.year == today.year) "${month.monthValue}月" else "${month.year}\n${month.monthValue}月",
-                        style = MaterialTheme.typography.titleLarge)
-                    IconButton({ move(1) }, Modifier.semantics { contentDescription = "下一个$period" }) { Text("›") }
-                    Spacer(Modifier.width(4.dp))
-                    listOf("列表", "周历", "月历").forEach { tab ->
-                        Box(Modifier.heightIn(min = 48.dp).weight(1f)
-                            .clickable { mode = tab }, contentAlignment = Alignment.Center) {
-                            Text(tab, Modifier.fillMaxWidth().background(
-                                if (mode == tab) colors.primary else colors.primaryContainer, CircleShape)
-                                .padding(vertical = 6.dp), textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (mode == tab) colors.onPrimary else colors.onPrimaryContainer)
-                        }
-                    }
-                }
-            }
-            if (searching && !display.privateMode) item {
-                OutlinedTextField(query, { query = it.take(80) }, Modifier.fillMaxWidth().padding(horizontal = Margin),
-                    singleLine = true, label = { Text("搜索备注") })
-            }
-            if (mode == "月历") item {
-                MonthCalendar(month, calendarDaily, selectedDate) { date ->
-                    selectedDate = if (selectedDate == date.toString()) null else date.toString()
-                }
-            }
-            if (mode == "周历") item {
-                WeekCalendar(weekStart, daily, anchor.toString()) { date ->
-                    selectedDate = date.toString()
-                    monthText = YearMonth.from(date).toString()
-                    mode = "列表"
-                }
-            }
-            item {
-                Surface(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 8.dp),
-                    shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLowest, tonalElevation = 1.dp) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text("${periodLabel}支出", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                            Text(yuan(expense, display.privateMode), style = MaterialTheme.typography.titleLarge)
-                        }
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                            Text("${periodLabel}收入", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                            Text(yuan(income, display.privateMode), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End,
-                                color = colors.primary)
-                        }
-                    }
-                }
-            }
-            if (filter.active || selectedDate != null && mode != "周历") item {
-                Row(Modifier.padding(horizontal = Margin), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (selectedDate != null && mode != "周历") selectedDate.orEmpty() else "已应用筛选", Modifier.weight(1f), color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = {
-                        selectedDate = null
-                        kindName = null
-                        account = null
-                        category = null
-                        query = ""
-                        showVoided = false
-                    }) { Text("清除") }
-                }
-            }
-            if (selecting && selectedIds.isNotEmpty()) item {
-                Button(onClick = { confirmVoid = true }, Modifier.fillMaxWidth().padding(horizontal = Margin)) {
-                    Text("撤销所选 ${selectedIds.size} 笔")
-                }
-            }
-            if (lastVoided.isNotEmpty() || actionMessage != null) item {
-                Surface(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 4.dp),
-                    color = colors.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
-                    Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(actionMessage ?: "已撤销 ${lastVoided.size} 笔", Modifier.weight(1f),
-                            color = colors.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
-                        if (lastVoided.isNotEmpty()) TextButton(onClick = {
-                            scope.launch {
-                                val restored = runCatching { model.restoreHistory(lastVoided) }.getOrDefault(false)
-                                actionMessage = if (restored) "已恢复 ${lastVoided.size} 笔" else "无法恢复：关联记录状态已变化"
-                                if (restored) {
-                                    lastVoided = emptyList()
-                                    selecting = false
-                                    selectedIds = emptyList()
-                                    model.loadHistory(filter)
+                    if (showVoided) {
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton({ expanded = true }) { Text("选已加载") }
+                            DropdownMenu(expanded, { expanded = false }) {
+                                listOf(false, true).forEach { removed ->
+                                    DropdownMenuItem(text = { Text(if (removed) "仅已撤销" else "仅正常流水") }, onClick = {
+                                        selectedIds = entries.filter { it.voided == removed }.map { it.id }
+                                        expanded = false
+                                    })
                                 }
                             }
-                        }) { Text("恢复") }
-                    }
-                }
-            }
-            model.historyError?.let { error ->
-                item {
-                    Row(Modifier.fillMaxWidth().padding(Margin), verticalAlignment = Alignment.CenterVertically) {
-                        Text(error, Modifier.weight(1f), color = colors.error)
-                        TextButton(onClick = { model.loadHistory(filter) }) { Text("重试") }
-                    }
-                }
-            }
-            if (model.historyLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (entries.isEmpty() && !model.historyLoading && model.historyError == null) item {
-                Text(if (filter.active) "没有符合条件的流水。" else "还没有流水，点下方 ＋ 记一笔。",
-                    Modifier.padding(horizontal = Margin, vertical = 20.dp), color = colors.onSurfaceVariant)
-            }
-            entries.groupBy { it.bookDate }.forEach { (date, datedEntries) ->
-                item(key = "date:$date") {
-                    val total = daily[date]
-                    Text(buildString {
-                        append(LocalDate.parse(date).format(DateTimeFormatter.ofPattern("M月d日 · EEEE", java.util.Locale.CHINA)))
-                        if (total != null) {
-                            if (total.expense != 0L || total.income == 0L) append("   支出 ${yuan(total.expense, display.privateMode)}")
-                            if (total.income != 0L) append("   收入 ${yuan(total.income, display.privateMode)}")
                         }
-                    }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        .fillMaxWidth().background(colors.primaryContainer, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer)
+                    } else TextButton({
+                        selectedIds = (selectedIds + entries.map { it.id }).distinct()
+                    }) { Text("选已加载") }
+                    TextButton({ selectedIds = emptyList() }) { Text("清空") }
+                    Button({
+                        busy = true
+                        val ids = selectedIds
+                        scope.launch {
+                            selection = runCatching { model.selectedRows(ids) }.getOrNull()
+                            if (selection == null) actionMessage = "选择已变化，请重新选择"
+                            busy = false
+                        }
+                    }, Modifier.weight(1f), enabled = !busy && selectedIds.isNotEmpty()) {
+                        Text("处理 ${selectedIds.size} 笔")
+                    }
                 }
-                items(datedEntries, key = { it.id }) { entry ->
-                    TransactionRow(entry, display.privateMode, false, choices,
-                        selectionMode = selecting, selected = entry.id in selectedIds,
-                        onClick = if (selecting && !entry.voided) ({
-                            selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
-                        }) else if (entry.voided && !selecting) ({ restoreId = entry.id })
-                        else if (!display.privateMode && !selecting && entry.kind == Kind.EXPENSE) ({ refund = entry }) else null)
-                }
-            }
-            if (display.artwork && entries.isNotEmpty() && !model.historyHasMore && !selecting) item {
-                Peek()
-            }
-            if (model.historyHasMore) item {
-                TextButton(onClick = { model.loadHistory(filter, append = true) },
-                    Modifier.fillMaxWidth().padding(vertical = 10.dp)) { Text("加载更多流水") }
             }
         }
     }
@@ -286,25 +331,16 @@ internal fun History(
             showFilters = false
         })
     }
-    if (confirmVoid) {
-        AlertDialog(onDismissRequest = { confirmVoid = false },
-            title = { Text("撤销所选流水？") },
-            text = { Text("共 ${selectedIds.size} 笔，含跨日期选择。记录保留，余额和预算重新计算。关联退款需同时选择。可在筛选中显示已撤销记录，点击恢复。") },
-            confirmButton = { TextButton(onClick = {
-                confirmVoid = false
-                val ids = selectedIds.toList()
-                scope.launch {
-                    val voided = runCatching { model.voidHistory(ids) }.getOrDefault(false)
-                    if (voided) {
-                        lastVoided = ids
-                        actionMessage = "已撤销 ${ids.size} 笔"
-                        selectedIds = emptyList()
-                        selecting = false
-                        model.loadHistory(filter)
-                    } else actionMessage = "未撤销：请同时选择关联退款，或确认记录仍有效"
-                }
-            }) { Text("确认撤销") } },
-            dismissButton = { TextButton(onClick = { confirmVoid = false }) { Text("返回") } })
+    if (!display.privateMode) selection?.let { rows ->
+        BatchActions(model, rows, { selection = null }) { action, after ->
+            lastEdit = after?.let { rows to it }
+            lastVoided = if (action == "删除") rows.map { it.id } else emptyList()
+            actionMessage = "已$action ${rows.size} 笔"
+            selectedIds = emptyList()
+            selecting = false
+            selection = null
+            scope.launch { scroll.scrollToItem(0) }
+        }
     }
 }
 

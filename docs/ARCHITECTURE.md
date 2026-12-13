@@ -76,3 +76,11 @@ Formats.kt 负责合成模板和本地分类建议，WechatSheet.kt 以平台 ZI
 ## M09.1 · 金额核验与微信预览
 
 沿用 app → ledger。WechatSheet 解析文件，data/WechatReview.kt 负责数据库快照比对、分类汇总与事务排队，BookModel 在 IO 调度器执行。InboxPage 与 WechatFile 共用 ExpensePicker 和既有分类写入方法。权限入口复用 Automation，避免维护两套授权逻辑。未引入新依赖或权限。
+
+## M09.2 · 补记与批量管理
+
+仍为 app → ledger 两模块。feature/entry/EntryTools 负责系统入口和模板，QuickInput 提取字段，LocalVoice 仅调用 API 31 及以上的本机服务。ReceiptOcr 串行解码用户指定图片，限制边长、在应用缓存准备中文模型，释放识别实例。无网络和全盘存储权限。
+
+Android 旧版本没有项目可直接使用的本机中文识别实现，目标设备也不能假设有外部模型服务。采用 [Tesseract4Android 4.9.0](https://github.com/adaptech-cz/Tesseract4Android) 与 [简中 fast 模型](https://github.com/tesseract-ocr/tessdata_fast)，JitPack 仅开放该库的组，Gradle 版本目录固定版本。模型 SHA-256 为 a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730，随包保留 Apache 2.0 许可。采用压缩 JNI 库以控制通用 APK，首次使用无需下载，代价是安装时解压和缓存一份模型。替代的独立下载器需要网络权限、完整性检查与断网回退。
+
+capture/BillFile 共用表头、编码、状态与订单校验。WechatSheet 作为已有 SAX 读表器。ui/BillImport 替代 WechatFile，沿用 data/WechatReview 的比对与汇总。ImportBatch 管理整批撤销，LedgerWriter 负责账务修改和有条件还原。

@@ -22,6 +22,10 @@ internal fun EntryPanel(model: BookModel) {
     val error = model.error
     val month = model.budgetMonth
     var confirming by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    if (!hidden && month == null && (more || model.shared != null)) {
+        key(model.shared) { EntryTools(model) { model.shared = null; more = false } }
+    }
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
@@ -33,6 +37,7 @@ internal fun EntryPanel(model: BookModel) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         BookHeader(if (month == null) "记一笔" else "月预算") {
+            if (!hidden && month == null) TextButton({ more = true }, enabled = !model.saving) { Text("更多补记") }
             if (model.existingBudget != null) {
                 TextButton(onClick = { confirming = true }, enabled = !model.saving) { Text("移除预算") }
             }
@@ -69,6 +74,7 @@ internal fun EntryPanel(model: BookModel) {
                 color = if (error == null) colors.onSurfaceVariant else colors.error,
                 style = MaterialTheme.typography.bodyMedium)
         }
+        if (!hidden && month == null && model.draft.note.isNotBlank()) Text(model.draft.note, Modifier.padding(horizontal = Margin), maxLines = 2)
         if (month == null) QuickFields(model) else Spacer(Modifier.height(Section))
         Spacer(Modifier.weight(1f))
         AmountPad(!model.saving, model::press)

@@ -16,8 +16,8 @@ suspend fun BookDatabase.receive(payment: Payment, now: Long = System.currentTim
     val old = exact ?: queue.byEvent(payment.eventId)?.takeIf {
         it.orderId == null || payment.orderId == null || it.orderId == payment.orderId
     }
-    queue.link(EventLink(payment.eventId, old?.id ?: payment.id))
     if (old != null) {
+        queue.link(EventLink(payment.eventId, old.id))
         val bound = old.copy(orderId = old.orderId ?: payment.orderId)
         val updated = if (old.state != "待确认") bound else bound.copy(
             minor = old.minor ?: payment.minor, merchant = old.merchant ?: payment.merchant)
@@ -25,8 +25,11 @@ suspend fun BookDatabase.receive(payment: Payment, now: Long = System.currentTim
         return@withTransaction null
     }
     val category = suggestedCategory(payment.merchant)
-    val row = Candidate(payment.id, payment.source, payment.time, payment.zone, now,
+    val id = if (payment.orderId != null && queue.retired(listOf(payment.id)).isNotEmpty())
+        java.util.UUID.randomUUID().toString().replace("-", "") else payment.id
+    val row = Candidate(id, payment.source, payment.time, payment.zone, now,
         payment.minor, payment.merchant, payment.version, category, refund = payment.refund, orderId = payment.orderId)
+    queue.link(EventLink(payment.eventId, row.id))
     check(queue.insert(row) != -1L)
     row
 }
@@ -42,11 +45,23 @@ private suspend fun Inbox.decide(row: Candidate, state: String, target: String? 
     log(Decision(row.id, next.revision, action, target ?: row.entryId))
 }
 
-suspend fun BookDatabase.merge(row: Candidate, target: String, minor: Long? = row.minor) = withTransaction {
+internal fun EntryRow.canComplete(row: Candidate) = !row.merchant.isNullOrBlank() &&
+    (note.isEmpty() || Source.entries.any { it.title == note })
+
+private fun Candidate.completedNote(previous: String) =
+    listOfNotNull(merchant, previous.takeIf { it.isNotEmpty() }).joinToString(" · ")
+
+suspend fun BookDatabase.merge(row: Candidate, target: String, minor: Long? = row.minor, complete: Boolean = false) = withTransaction {
     val queue = inbox()
     if (!queue.current(row) || minor == null ||
         target !in queue.matchIds(row.id, minor)) return@withTransaction false
-    queue.decide(row.copy(minor = minor), "已合并", target)
+    val previous = if (complete) {
+        val entry = entries().find(target) ?: return@withTransaction false
+        if (!entry.canComplete(row) || !LedgerWriter(this).replaceNote(target, entry.note, row.completedNote(entry.note)))
+            return@withTransaction false
+        entry.note
+    } else null
+    queue.decide(row.copy(minor = minor, previousNote = previous), "已合并", target)
     true
 }
 
@@ -63,7 +78,7 @@ suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String
     if (queue.matchIds(row.id, amount.minor) != compared) return@withTransaction false
     val id = "notice-${row.id}-${row.revision}"
     if (paired != null) {
-        if (!queue.current(paired) || row.id == paired.id || row.refund || paired.refund ||
+        if (!queue.current(paired) || row.id == paired.id || row.refund || paired.refund || row.income != paired.income ||
             row.minor != amount.minor || paired.minor != amount.minor ||
             paired.time !in row.time - 120000..row.time + 120000 ||
             (row.source == paired.source && row.orderId != null && paired.orderId != null) ||
@@ -77,11 +92,11 @@ suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String
         val original = requireNotNull(originalId?.let { entries().find(it) })
         require(original.bookDate <= row.localTime.toLocalDate().toString())
         Request(id, Kind.REFUND, amount, original.account, originalId = original.id, note = note)
-    } else Request(id, Kind.EXPENSE, amount, account, category = category, note = note)
+    } else Request(id, if (row.income) Kind.INCOME else Kind.EXPENSE, amount, account, category = category, note = note)
     check(LedgerWriter(this) { row.localTime }.save(request))
     queue.decide(row.copy(minor = amount.minor, merchant = merchant, category = category), if (compared.isEmpty()) "已确认" else "分别保留", id)
     if (paired != null) queue.decide(paired, "已合并", id)
-    if (!row.refund && rememberShop && merchant != null && category != null)
+    if (!row.refund && !row.income && rememberShop && merchant != null && category != null)
         queue.put(MerchantRule(merchant, category))
     true
 }
@@ -94,6 +109,8 @@ suspend fun BookDatabase.undo(row: Candidate) = withTransaction {
         val id = requireNotNull(row.entryId)
         if (queue.linked(id) != 1 || !LedgerWriter(this).void(listOf(id))) return@withTransaction false
     }
-    queue.decide(row, "待确认", action = if (ownsEntry) "撤回入账" else "撤回" + row.state)
+    if (row.previousNote != null && !LedgerWriter(this).replaceNote(requireNotNull(row.entryId),
+            row.completedNote(row.previousNote), row.previousNote)) return@withTransaction false
+    queue.decide(row.copy(previousNote = null), "待确认", action = if (ownsEntry) "撤回入账" else "撤回" + row.state)
     true
 }

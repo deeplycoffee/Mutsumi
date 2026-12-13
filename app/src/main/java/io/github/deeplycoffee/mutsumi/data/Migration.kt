@@ -93,3 +93,15 @@ internal fun upgradeToDecisions(context: Context, name: String) = object : Migra
         db.execSQL("INSERT INTO decision SELECT id,0,state,entryId,received FROM candidate WHERE state!='待确认'")
     }
 }
+
+internal fun upgradeToImports(context: Context, name: String) = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        if (db.version == 6) snapshot(context, name, 6)
+        db.execSQL("ALTER TABLE candidate ADD COLUMN batch TEXT")
+        db.execSQL("ALTER TABLE candidate ADD COLUMN proposedAccount TEXT")
+        db.execSQL("ALTER TABLE candidate ADD COLUMN previousNote TEXT")
+        db.execSQL("ALTER TABLE candidate ADD COLUMN income INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("""CREATE TABLE quick_template(name TEXT PRIMARY KEY NOT NULL, income INTEGER NOT NULL,
+            account TEXT NOT NULL, category TEXT, amount TEXT NOT NULL)""")
+    }
+}

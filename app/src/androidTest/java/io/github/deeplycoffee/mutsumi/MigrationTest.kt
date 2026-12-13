@@ -23,6 +23,8 @@ class MigrationTest {
 
     @Test fun encryptedV5PreservesDecisions() = reconcile(5)
 
+    @Test fun encryptedV6AddsImportsAndTemplates() = reconcile(6)
+
     private fun reconcile(version: Int) = runBlocking {
         System.loadLibrary("sqlcipher")
         val runner = InstrumentationRegistry.getInstrumentation()
@@ -58,6 +60,8 @@ class MigrationTest {
                     db.execSQL("INSERT INTO candidate VALUES('paid','WeChat',1,'UTC',1,2800,NULL,1,NULL,'已确认','old',1)," +
                         "('skip','Bank',2,'UTC',2,2800,NULL,1,NULL,'已忽略',NULL,1)")
                 }
+                if (version == 6) db.execSQL("INSERT INTO candidate(id,source,time,zone,received,minor,version,state,visible,orderId) " +
+                    "VALUES('imported','WeChat',1,'UTC',1,2800,3,'待确认',1,'known')")
                 db.version = version
             }
             val upgraded = BookDatabase.open(context, name)
@@ -77,6 +81,12 @@ class MigrationTest {
                     assertEquals("old", upgraded.inbox().find("paid")!!.entryId)
                     assertEquals("已忽略", upgraded.inbox().find("skip")!!.state)
                     assertEquals(0, upgraded.inbox().count().first())
+                }
+                if (version == 6) {
+                    val item = requireNotNull(upgraded.inbox().byOrder("known"))
+                    assertNull(item.batch)
+                    assertFalse(item.income)
+                    assertEquals(1, upgraded.inbox().count().first())
                 }
                 assertFalse(LedgerWriter(upgraded).save(original))
             } finally {

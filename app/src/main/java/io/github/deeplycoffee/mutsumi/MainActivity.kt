@@ -26,6 +26,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openReview(intent: android.content.Intent) {
+        if (intent.action == android.content.Intent.ACTION_SEND && !model.display.privateMode) {
+            @Suppress("DEPRECATION")
+            val uri = runCatching { intent.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM) }.getOrNull()
+            val text = intent.getStringExtra(android.content.Intent.EXTRA_TEXT)?.take(1024)
+            val type = intent.type.orEmpty()
+            if (uri?.scheme == "content" && intent.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) {
+                when {
+                    type.startsWith("image/") -> model.share(SharedInput(image = uri))
+                    type == "text/csv" || type == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ->
+                        model.share(SharedInput(bill = uri))
+                }
+            } else if (type == "text/plain" && text != null) model.share(SharedInput(text = text))
+        }
         if (intent.action == io.github.deeplycoffee.mutsumi.capture.REVIEW)
             model.reviewId = intent.data?.schemeSpecificPart?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
     }
