@@ -7,15 +7,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.core.view.WindowCompat
 import io.github.deeplycoffee.mutsumi.data.BookDatabase
+import io.github.deeplycoffee.mutsumi.data.DatabaseKey
+import io.github.deeplycoffee.mutsumi.data.DatabaseArchive
 import io.github.deeplycoffee.mutsumi.ui.BookRoot
+import java.io.File
 
 class BookApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        applyPendingRestore()
         // Retire only the two known cache files from the previous build.
         val old = cacheDir.resolve("ocr-v1")
         old.resolve("tessdata/chi_sim.traineddata").delete()
@@ -23,13 +28,88 @@ class BookApplication : Application() {
     }
 
     val database by lazy { BookDatabase.open(this) }
+
+    private fun applyPendingRestore() {
+        val stage = File(noBackupFilesDir,"restore-pending")
+        if (!File(stage,"READY").exists()) {
+            if (File(stage,"PREVIEW").exists()) stage.deleteRecursively()
+            return
+        }
+        val live = getDatabasePath("book.db")
+        val old = File(noBackupFilesDir,"restore-rollback")
+        old.mkdirs()
+        val keyFile = DatabaseKey(this,"book.db").file
+        val oldKey = File(old,"book.db.key")
+        val oldPreferences = File(old,"preferences")
+        val applying = File(old,"APPLYING")
+        if (applying.exists()) {
+            restoreRollback(old,keyFile,oldPreferences)
+            old.deleteRecursively()
+        }
+        old.deleteRecursively()
+        old.mkdirs()
+        try {
+            if (live.exists()) live.copyTo(File(old,"book.db"),true)
+            listOf("book.db-wal","book.db-shm").forEach { name ->
+                getDatabasePath(name).takeIf { it.exists() }?.copyTo(File(old,name),true)
+            }
+            if (keyFile.exists()) keyFile.copyTo(oldKey,true)
+            DatabaseArchive.snapshotPreferences(this,oldPreferences)
+            applying.writeText("1")
+            listOf("book.db","book.db-wal","book.db-shm").forEach { name ->
+                val current = getDatabasePath(name)
+                val stagedName = name.removePrefix("book.db").let { if (it.isEmpty()) "db" else "db$it" }
+                val stagedFile = File(stage,stagedName)
+                if (stagedFile.exists()) stagedFile.copyTo(current,true) else current.delete()
+            }
+            DatabaseKey(this,"book.db").install(File(stage,"key").readBytes())
+            val validation = BookDatabase.open(this)
+            validation.openHelper.writableDatabase
+            validation.close()
+            DatabaseArchive.applyPreferences(this,File(stage,"preferences"))
+            stage.deleteRecursively()
+            old.deleteRecursively()
+        } catch (_: Exception) {
+            if (applying.exists()) restoreRollback(old,keyFile,oldPreferences)
+            stage.deleteRecursively()
+            old.deleteRecursively()
+        }
+    }
+
+    private fun restoreRollback(old: File, keyFile: File, preferences: File) {
+        listOf("book.db","book.db-wal","book.db-shm").forEach { name ->
+            val backup = File(old,name)
+            val current = getDatabasePath(name)
+            if (backup.exists()) backup.copyTo(current,true) else current.delete()
+        }
+        val oldKey = File(old,"book.db.key")
+        if (oldKey.exists()) oldKey.copyTo(keyFile,true) else keyFile.delete()
+        if (preferences.exists()) DatabaseArchive.applyPreferences(this,preferences)
+    }
 }
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<BookModel>()
+    private var askingForUnlock = false
+    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        askingForUnlock = false
+        if (result.resultCode == RESULT_OK) {
+            getSharedPreferences("display", 0).edit()
+                .putLong("lock_grace_until", android.os.SystemClock.elapsedRealtime() + model.appLockTimeout.coerceAtLeast(2_000L)).apply()
+        } else finish()
+    }
 
     override fun onResume() {
         super.onResume()
+        if (model.appLockEnabled && !askingForUnlock &&
+            android.os.SystemClock.elapsedRealtime() > getSharedPreferences("display", 0).getLong("lock_grace_until", 0L)) {
+            val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+            val prompt = keyguard?.createConfirmDeviceCredentialIntent("解锁小睦账本", "请验证设备身份以查看账本")
+            if (prompt == null) finish() else {
+                askingForUnlock = true
+                unlock.launch(prompt)
+            }
+        }
         model.checkBills()
     }
 
@@ -66,7 +146,7 @@ class MainActivity : ComponentActivity() {
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
                 bars.isAppearanceLightStatusBars = !dark
                 bars.isAppearanceLightNavigationBars = !dark
-                if (hidden) window.addFlags(FLAG_SECURE) else window.clearFlags(FLAG_SECURE)
+                if (hidden || model.appLockEnabled) window.addFlags(FLAG_SECURE) else window.clearFlags(FLAG_SECURE)
             }
             BookRoot(model)
         }

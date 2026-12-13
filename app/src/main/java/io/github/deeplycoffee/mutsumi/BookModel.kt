@@ -37,6 +37,26 @@ data class Display(
 class BookModel(application: Application) : AndroidViewModel(application) {
     private val app = getApplication<BookApplication>()
     private val preferences = app.getSharedPreferences("display", 0)
+
+    suspend fun exportCsv(output: java.io.OutputStream) = withContext(Dispatchers.IO) {
+        LedgerCsv.write(app.database.entries().exportRows().asSequence(),output)
+    }
+
+    suspend fun exportBackup(password: CharArray, output: java.io.OutputStream) = withContext(Dispatchers.IO) {
+        DatabaseArchive.write(app,app.database,password,output)
+    }
+
+    suspend fun inspectBackup(input: java.io.InputStream, password: CharArray) = withContext(Dispatchers.IO) {
+        DatabaseArchive.inspect(input,password,app.cacheDir)
+    }
+
+    suspend fun stageRestore(input: java.io.InputStream, password: CharArray): BackupPreview = withContext(Dispatchers.IO) {
+        DatabaseArchive.restore(input,password,app)
+    }
+
+    suspend fun confirmRestore() = withContext(Dispatchers.IO) { DatabaseArchive.activateRestore(app) }
+
+    suspend fun cancelRestore() = withContext(Dispatchers.IO) { DatabaseArchive.cancelRestore(app) }
     var books by mutableStateOf(listOf(personal))
         private set
     var selection by mutableStateOf(BookScope(preferences.getString("book", null) ?: personal.id,
@@ -94,6 +114,20 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             putBoolean("artwork", next.artwork)
             if (next.dark == null) remove("dark") else putBoolean("dark", next.dark)
         }.apply()
+    }
+
+    val appLockEnabled: Boolean get() = preferences.getBoolean("app_lock", false)
+    val appLockTimeout: Long get() = preferences.getLong("lock_timeout", 30_000L)
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        preferences.edit().putBoolean("app_lock", enabled)
+            .putLong("lock_grace_until", android.os.SystemClock.elapsedRealtime() + appLockTimeout.coerceAtLeast(2_000L)).apply()
+    }
+
+    fun setAppLockTimeout(timeout: Long) {
+        require(timeout in setOf(0L,30_000L,60_000L,300_000L))
+        preferences.edit().putLong("lock_timeout",timeout)
+            .putLong("lock_grace_until",android.os.SystemClock.elapsedRealtime() + timeout.coerceAtLeast(2_000L)).apply()
     }
 
     var reviewId by mutableStateOf<String?>(null)

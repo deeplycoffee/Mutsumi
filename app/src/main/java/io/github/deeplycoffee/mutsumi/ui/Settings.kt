@@ -15,6 +15,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import io.github.deeplycoffee.mutsumi.BookModel
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun Settings(model: BookModel) {
@@ -41,6 +45,57 @@ internal fun Settings(model: BookModel) {
     var picking by remember { mutableStateOf(false) }
     if (picking) BookPicker(model) { picking = false }
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var exportState by remember { mutableStateOf("") }
+    var lockTimeout by remember { mutableStateOf(model.appLockTimeout) }
+    var lockMenu by remember { mutableStateOf(false) }
+    val lockSetup = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            model.setAppLockEnabled(true)
+            exportState = "应用锁已开启，离开小睦后需通过系统设备凭据验证。"
+        } else exportState = "未完成设备验证，应用锁保持关闭。"
+    }
+    val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) scope.launch {
+            exportState = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { model.exportCsv(it) }
+                    ?: error("无法写入所选文件")
+                "CSV 已导出。文件为明文，请妥善保存。"
+            }.getOrElse { "导出失败，请更换位置后重试。" }
+        }
+    }
+    var passwordAction by remember { mutableStateOf<String?>(null) }
+    var password by remember { mutableStateOf("") }
+    var passwordConfirm by remember { mutableStateOf("") }
+    var restorePreview by remember { mutableStateOf(false) }
+    var backupSummary by remember { mutableStateOf("") }
+    val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) scope.launch {
+            exportState = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    model.exportBackup(password.toCharArray(),it)
+                } ?: error("无法写入所选文件")
+                "加密备份已保存。请牢记备份密码。"
+            }.getOrElse { "备份失败，请更换位置后重试。" }
+            password = ""
+            passwordConfirm = ""
+        } else { password = ""; passwordConfirm = "" }
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            exportState = runCatching {
+                context.contentResolver.openInputStream(uri)?.use {
+                    val preview = model.stageRestore(it,password.toCharArray())
+                    backupSummary = "备份时间：${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(preview.createdAt))}\n数据版本：Room v${preview.databaseVersion}\n账簿：${preview.books} 本 · 有效流水：${preview.rows} 笔\n净支出：${preview.expenses}"
+                } ?: error("无法读取备份文件")
+                restorePreview = true
+                "备份通过密码和文件结构验证；当前账本尚未更改。"
+            }.getOrElse { "备份无效、损坏或密码错误，当前账本未更改。" }
+            password = ""
+            passwordConfirm = ""
+        } else { password = ""; passwordConfirm = "" }
+    }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         BookHeader("设置") { TextButton({ automation = true }) { Text("权限管理") } }
         if (display.artwork) {
@@ -55,6 +110,41 @@ internal fun Settings(model: BookModel) {
             }
         } else BookHeader("小睦账本") { Text("本机加密存储", style = MaterialTheme.typography.labelMedium) }
         Column(Modifier.padding(Margin)) {
+            Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Option("应用锁", "使用手机锁屏密码验证；离开应用后自动锁定", model.appLockEnabled) { enabled ->
+                if (!enabled) {
+                    model.setAppLockEnabled(false)
+                    exportState = "应用锁已关闭。"
+                } else {
+                    val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+                    if (keyguard?.isDeviceSecure == true) {
+                        keyguard.createConfirmDeviceCredentialIntent("验证设备身份", "为小睦账本开启应用锁")
+                            ?.let(lockSetup::launch)
+                            ?: run { exportState = "系统无法启动设备凭据验证。" }
+                    } else exportState = "请先在手机系统设置中设置锁屏密码，再开启应用锁。"
+                }
+            }
+            if (model.appLockEnabled) Box {
+                TextButton({ lockMenu = true }) {
+                    Text("自动锁定 · " + when(lockTimeout) {
+                        0L -> "立即"
+                        30_000L -> "30 秒"
+                        60_000L -> "1 分钟"
+                        else -> "5 分钟"
+                    })
+                }
+                DropdownMenu(lockMenu,{ lockMenu = false }) {
+                    listOf(0L to "立即",30_000L to "30 秒",60_000L to "1 分钟",300_000L to "5 分钟").forEach { (duration,label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            model.setAppLockTimeout(duration)
+                            lockTimeout = duration
+                            lockMenu = false
+                        })
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             MenuLine("自动记账", "权限与来源",
                 io.github.deeplycoffee.mutsumi.R.drawable.ic_capture) { automation = true }
             HorizontalDivider()
@@ -70,9 +160,16 @@ internal fun Settings(model: BookModel) {
                     Text("返回个人 CNY 查看待确认与文件对账")
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            MenuLine("导出流水 CSV", "明文文件，含当前所有有效流水", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
+                csv.launch("小睦账本-流水.csv")
+            }
+            MenuLine("创建加密备份", "备份密码独立于设备", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
+                passwordAction = "backup"
+            }
+            MenuLine("验证备份文件", "检查密码与文件完整性", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
+                passwordAction = "restore"
+            }
+            if (exportState.isNotEmpty()) Text(exportState,style = MaterialTheme.typography.bodyMedium)
             if (!display.privateMode) MenuLine("账本与币种", model.selection.currency,
                 io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) { picking = true }
             MenuLine("发薪日与账期", "每月 ${model.calendar.payday} 日", io.github.deeplycoffee.mutsumi.R.drawable.ic_payday) { payday = true }
@@ -97,6 +194,43 @@ internal fun Settings(model: BookModel) {
 
         }
     }
+    passwordAction?.let { action ->
+        AlertDialog(onDismissRequest = { passwordAction = null; password = ""; passwordConfirm = "" },
+            title = { Text(if (action == "backup") "加密备份" else "验证备份") },
+            text = {
+                Column {
+                    OutlinedTextField(password,{ if (it.length <= 128) password = it },
+                        label = { Text("备份密码（至少 10 个字符）") },singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    if (action == "backup") OutlinedTextField(passwordConfirm,{ if (it.length <= 128) passwordConfirm = it },
+                        label = { Text("再次输入备份密码") },singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    Text(if (action == "backup") "文件可在其他设备用此密码解开，请妥善保存。" else "验证不会覆盖或修改当前账本。")
+                }
+            },
+            dismissButton = { TextButton({ passwordAction = null; password = ""; passwordConfirm = "" }) { Text("取消") } },
+            confirmButton = { Button({
+                val next = passwordAction
+                passwordAction = null
+                if (next == "backup") backup.launch("小睦账本-备份.mutsu")
+                else restore.launch(arrayOf("application/octet-stream","application/zip","*/*"))
+            },enabled = password.length >= 10 && (action != "backup" || password == passwordConfirm)) { Text(if (action == "backup") "选择保存位置" else "选择文件") } })
+    }
+    if (restorePreview) AlertDialog(
+        onDismissRequest = { restorePreview = false; scope.launch { model.cancelRestore() } },
+        title = { Text("确认恢复整本账簿？") },
+        text = { Text("$backupSummary\n\n恢复模式：整库替换，不与本机数据合并。下一次启动时应用；当前数据库、密钥和偏好会先保留回退副本。") },
+        dismissButton = { TextButton({ restorePreview = false; scope.launch { model.cancelRestore() } }) { Text("暂不恢复") } },
+        confirmButton = { Button({
+            restorePreview = false
+            scope.launch {
+                exportState = runCatching {
+                    model.confirmRestore()
+                    "已确认恢复。完全关闭并重新打开小睦以应用备份。"
+                }.getOrElse { "无法确认恢复；当前账本未更改。" }
+            }
+        }) { Text("确认替换") } }
+    )
 }
 
 @Composable

@@ -6,6 +6,8 @@ import io.github.deeplycoffee.mutsumi.ledger.*
 import kotlinx.coroutines.flow.Flow
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
+internal const val BOOK_DATABASE_VERSION = 11
+
 @Entity(tableName = "entry", indices = [Index("originalId"), Index("createdAt"), Index("book", "currency", "bookDate", "createdAt", "id")])
 data class EntryRow(
     @PrimaryKey val id: String,
@@ -49,8 +51,19 @@ data class PostingRow(
     val minor: Long
 )
 
+data class ExportRow(
+    val id: String, val book: String, val bookDate: String, val createdAt: Long, val zoneId: String,
+    val kind: Kind, val minor: Long, val currency: String, val account: String, val destination: String?,
+    val category: String?, val note: String, val fee: Long, val originalId: String?,
+    val peerId: String?, val voided: Boolean, val incoming: Boolean
+)
+
 @Dao
 interface Entries {
+    @Query("""SELECT id,book,bookDate,createdAt,zoneId,kind,minor,currency,account,destination,
+        category,note,fee,originalId,peerId,voided,incoming FROM entry
+        WHERE voided=0 ORDER BY book,bookDate,createdAt,id""")
+    suspend fun exportRows(): List<ExportRow>
     @Query("SELECT * FROM entry WHERE id = :id")
     suspend fun find(id: String): EntryRow?
 
@@ -82,7 +95,7 @@ interface Entries {
 }
 
 @Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class, Candidate::class, MerchantRule::class,
-    Decision::class, EventLink::class, QuickTemplate::class, Plan::class, Book::class, Recurring::class], version = 11, exportSchema = true)
+    Decision::class, EventLink::class, QuickTemplate::class, Plan::class, Book::class, Recurring::class], version = BOOK_DATABASE_VERSION, exportSchema = true)
 abstract class BookDatabase : RoomDatabase() {
     abstract fun recurring(): RecurringDao
     abstract fun books(): Books
