@@ -62,7 +62,7 @@ internal fun PeriodBar(label: String, shift: (Long) -> Unit, center: @Composable
 internal fun WithInsights(model: BookModel, span: Span, previous: Span? = null, summaryOnly: Boolean = false,
                           content: @Composable (Snapshot) -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
-    key(span, previous, retry) {
+    key(span, previous, retry, model.calendar) {
         var error by remember { mutableStateOf(false) }
         val data by remember { model.insights(span, previous, summaryOnly).catch { error = true } }.collectAsState(null)
         when {
@@ -75,9 +75,11 @@ internal fun WithInsights(model: BookModel, span: Span, previous: Span? = null, 
 
 @Composable
 internal fun Reports(model: BookModel) {
-    var start by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
-    var end by rememberSaveable { mutableStateOf(YearMonth.now().atEndOfMonth().toString()) }
-    var period by rememberSaveable { mutableStateOf(Period.MONTH) }
+    val calendar = model.calendar
+    val current = calendar.periodOf(LocalDate.now())
+    var start by rememberSaveable(calendar) { mutableStateOf(current.start.toString()) }
+    var end by rememberSaveable(calendar) { mutableStateOf(current.end.toString()) }
+    var period by rememberSaveable(calendar) { mutableStateOf(Period.MONTH) }
     var planning by rememberSaveable { mutableStateOf(false) }
     var numbers by rememberSaveable { mutableStateOf(false) }
     val span = Span(LocalDate.parse(start), LocalDate.parse(end))
@@ -95,10 +97,10 @@ internal fun Reports(model: BookModel) {
     val scroll = key(span) { rememberScrollState() }
     if (planning) {
         androidx.activity.compose.BackHandler { planning = false }
-        BudgetPage(model, YearMonth.from(if (LocalDate.now() in span) LocalDate.now() else span.start), "统计") { planning = false }
+        BudgetPage(model, calendar.monthOf(if (LocalDate.now() in span) LocalDate.now() else span.start), "统计") { planning = false }
         return
     }
-    val previous = span.shift(period, -1)
+    val previous = calendar.shift(span,period, -1)
     var custom by remember { mutableStateOf(false) }
     Column {
         BookHeader("统计") {
@@ -113,7 +115,7 @@ internal fun Reports(model: BookModel) {
                 Surface(onClick = {
                     when (mode) {
                         Period.WEEK -> show(Span.week(day), mode)
-                        Period.MONTH -> show(Span.month(day), mode)
+                        Period.MONTH -> show(calendar.periodOf(day), mode)
                         Period.QUARTER -> show(Span.quarter(day), mode)
                         Period.YEAR -> show(Span.year(day), mode)
                         Period.CUSTOM -> custom = true
@@ -125,10 +127,10 @@ internal fun Reports(model: BookModel) {
                 }
             }
         }
-        PeriodBar(span.label(), { show(span.shift(period, it)) }) {
+        PeriodBar(span.label(), { show(calendar.shift(span,period, it)) }) {
             DateButton(span.start, span.label()) { day ->
                 when (period) {
-                    Period.MONTH -> show(Span.month(day))
+                    Period.MONTH -> show(calendar.periodOf(day))
                     Period.YEAR -> show(Span.year(day))
                     Period.QUARTER -> show(Span.quarter(day))
                     Period.WEEK -> show(Span.week(day))
@@ -156,10 +158,10 @@ internal fun Reports(model: BookModel) {
                 Spacer(Modifier.height(Section))
             }
             trend?.let { (month, role) ->
-                val range = Span.month(YearMonth.parse(month).atDay(1))
+                val range = calendar.span(YearMonth.parse(month))
                 WithInsights(model,range) { monthly ->
                     val rows = monthly.rows.filter { it.date in range && it.role == role }
-                    Statement(model,month + if (role == Role.INCOME) " · 收入" else " · 净支出",rows) { trend = null }
+                    Statement(model,range.label() + if (role == Role.INCOME) " · 收入" else " · 净支出",rows) { trend = null }
                 }
             }
             detail?.let { (name, rows) -> Statement(model, name, rows) { detail = null } }

@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpendingTest {
+    @Test fun paydayPeriodsAreContinuousEvenAtLeapDay() {
+        val feb = java.time.YearMonth.of(2024,2)
+        val calendar = BillingCalendar(31)
+        assertEquals(feb.atDay(29), calendar.start(feb))
+        assertEquals(LocalDate.parse("2024-03-30"), calendar.span(feb).end)
+        for (day in 1..31) {
+            val rule = BillingCalendar(day)
+            for (i in -14L..14L) {
+                val key = feb.plusMonths(i)
+                val span = rule.span(key)
+                assertEquals(key,rule.monthOf(span.start))
+                assertEquals(key,rule.monthOf(span.end))
+                assertEquals(span.end.plusDays(1),rule.shift(span,Period.MONTH,1).start)
+                assertEquals(key.minusMonths(1),rule.monthOf(span.start.minusDays(1)))
+                if (day == 1) assertEquals(Span.month(key.atDay(1)),span)
+            }
+        }
+    }
+
     @Test fun chartLabelsAddUpWithoutCountingRefunds() {
         assertEquals(listOf(88,12), categoryPercentages(listOf(2800L,400L)))
         assertEquals(listOf(34,33,33,0), categoryPercentages(listOf(1L,1L,1L,-100L)))

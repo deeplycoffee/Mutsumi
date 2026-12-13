@@ -2,6 +2,7 @@ package io.github.deeplycoffee.mutsumi.data
 
 import androidx.room.*
 import io.github.deeplycoffee.mutsumi.ledger.MonthlyTotals
+import io.github.deeplycoffee.mutsumi.ledger.BillingCalendar
 import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -46,10 +47,10 @@ interface Months {
 // Read the numbers and rows from one SQLite snapshot even during concurrent inserts.
 fun BookDatabase.overview(
     month: YearMonth, book: String = "personal", currency: String = "CNY",
-    role: String? = null, count: Int = 3
+    role: String? = null, count: Int = 3, calendar: BillingCalendar = BillingCalendar()
 ): Flow<Overview> {
-    val start = month.atDay(1).toString()
-    val end = month.plusMonths(1).atDay(1).toString()
+    val start = calendar.start(month).toString()
+    val end = calendar.start(month.plusMonths(1)).toString()
     return invalidationTracker.createFlow("entry", "posting", "budget").map {
         withTransaction {
             val totals = months().totals(book, currency, month.toString(), start, end)

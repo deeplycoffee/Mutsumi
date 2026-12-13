@@ -38,10 +38,10 @@ interface Insights {
         " ORDER BY e.bookDate DESC,e.createdAt DESC,e.id DESC")
     suspend fun lines(start: String, end: String): List<Line>
 
-    @Query("""SELECT substr(e.bookDate,1,7) AS month,
+    @Query("""SELECT e.bookDate AS month,
         SUM(CASE WHEN p.role='EXPENSE' THEN p.minor END) AS expense,
         SUM(CASE WHEN p.role='INCOME' THEN p.minor END) AS income
-        """ + POSTINGS + SCOPE + " GROUP BY substr(e.bookDate,1,7)")
+        """ + POSTINGS + SCOPE + " GROUP BY e.bookDate")
     suspend fun trend(start: String, end: String): List<MonthPoint>
 
     @Query("""SELECT e.bookDate AS day, COALESCE(o.category,e.category,'') AS category, SUM(p.minor) AS minor
@@ -70,30 +70,35 @@ fun planKey(cycle: Cycle, day: LocalDate): String = when (cycle) {
     else -> day.withDayOfMonth(1)
 }.toString()
 
+fun BillingCalendar.anchor(cycle: Cycle, day: LocalDate): String =
+    if (cycle in monthlyCycles) monthOf(day).atDay(1).toString() else planKey(cycle, day)
+
 fun List<Plan>.isWorkday(day: LocalDate): Boolean =
     find { it.cycle == Cycle.CALENDAR && it.anchor == day.toString() }?.let { it.cap == 1L }
         ?: (day.dayOfWeek.value <= 5)
 
-fun List<Plan>.forDay(day: LocalDate): List<Plan> {
+fun List<Plan>.forDay(day: LocalDate, calendar: BillingCalendar = BillingCalendar()): List<Plan> {
     val monday = planKey(Cycle.WEEK, day)
+    val month = calendar.monthOf(day).atDay(1).toString()
     val weekly = filter { it.cycle == Cycle.REPEAT && it.anchor <= monday }
         .sortedBy { it.anchor }.associateBy { it.category }.toMutableMap()
     filter { it.cycle == Cycle.WEEK && it.anchor == monday }.forEach { weekly[it.category] = it }
-    return (filter { it.cycle in monthlyCycles && it.anchor == planKey(Cycle.MONTH, day) } +
+    return (filter { it.cycle in monthlyCycles && it.anchor == month } +
         weekly.values).filter { it.cap != null }
 }
 
 private val monthlyCycles = setOf(Cycle.MONTH, Cycle.WORKDAY, Cycle.WEEKEND)
 
 data class Snapshot(val rows: List<Line>, val plans: List<Plan>, val trend: List<MonthPoint>,
+    val calendar: BillingCalendar = BillingCalendar(),
     val spend: List<Spend> = rows.filter { it.role == Role.EXPENSE }.map { Spend(it.date, it.groupId, it.amount) }
 ) {
 
     fun budgets(day: LocalDate): List<Allowance> {
         val active = if (plans.isWorkday(day)) Cycle.WORKDAY else Cycle.WEEKEND
-        return plans.forDay(day).mapNotNull {
+        return plans.forDay(day, calendar).mapNotNull {
             val span = when (it.cycle) {
-                Cycle.MONTH -> Span.month(day)
+                Cycle.MONTH -> calendar.periodOf(day)
                 Cycle.WEEK, Cycle.REPEAT -> Span.week(day)
                 active -> Span(day)
                 else -> return@mapNotNull null
@@ -105,15 +110,16 @@ data class Snapshot(val rows: List<Line>, val plans: List<Plan>, val trend: List
     fun dailyLeft(day: LocalDate): Long? {
         val all = budgets(day).filter { it.category.isEmpty() }
         return all.firstOrNull { it.span.days == 1 }?.left ?: all.find { it.cycle == Cycle.MONTH }?.let {
-            it.left.coerceAtLeast(0) / (day.lengthOfMonth() - day.dayOfMonth + 1)
+            it.left.coerceAtLeast(0) / Span(day,it.span.end).days
         }
     }
 }
 
-fun BookDatabase.insights(span: Span, previous: Span? = null, summaryOnly: Boolean = false): Flow<Snapshot> {
+fun BookDatabase.insights(span: Span, previous: Span? = null, summaryOnly: Boolean = false,
+                          calendar: BillingCalendar = BillingCalendar()): Flow<Snapshot> {
     val start = minOf(Span.week(span.start).start, previous?.start ?: span.start)
     val end = Span.week(span.end).end
-    val last = YearMonth.from(span.end)
+    val last = calendar.monthOf(span.end)
     return invalidationTracker.createFlow("entry","posting","budget","plan","candidate").map {
         withTransaction {
             val dao = insights()
@@ -121,17 +127,20 @@ fun BookDatabase.insights(span: Span, previous: Span? = null, summaryOnly: Boole
                 dao.total(month.toString())?.let { Plan("", Cycle.MONTH, month.atDay(1).toString(), it.minor) }
             }
             val series = if (previous == null) emptyList() else {
-                val points = dao.trend(last.minusMonths(5).atDay(1).toString(), last.atEndOfMonth().toString())
+                val daily = dao.trend(calendar.start(last.minusMonths(5)).toString(), calendar.span(last).end.toString())
+                val buckets = daily.groupBy { calendar.monthOf(LocalDate.parse(it.month)) }
                 (5L downTo 0L).map { n ->
-                    val label = last.minusMonths(n).toString()
-                    points.find { it.month == label } ?: MonthPoint(label, null, null)
+                    val month = last.minusMonths(n)
+                    val bucket = buckets[month].orEmpty()
+                    MonthPoint(month.toString(), bucket.mapNotNull { it.expense }.reduceOrNull(Math::addExact),
+                        bucket.mapNotNull { it.income }.reduceOrNull(Math::addExact))
                 }
             }
             val limits = totals + dao.plans()
             if (summaryOnly) {
                 val days = if (limits.isEmpty()) emptyList() else dao.daily(start.toString(), end.toString())
-                Snapshot(emptyList(),limits,series,days.map { Spend(LocalDate.parse(it.day),it.category,it.minor) })
-            } else Snapshot(dao.lines(start.toString(), end.toString()), limits, series)
+                Snapshot(emptyList(),limits,series,calendar,days.map { Spend(LocalDate.parse(it.day),it.category,it.minor) })
+            } else Snapshot(dao.lines(start.toString(), end.toString()), limits, series, calendar)
         }
     }.flowOn(Dispatchers.IO)
 }

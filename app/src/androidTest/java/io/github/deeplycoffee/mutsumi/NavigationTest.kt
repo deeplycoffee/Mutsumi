@@ -25,7 +25,8 @@ class NavigationTest {
     private fun find(label: String): AccessibilityNodeInfo {
         val deadline = SystemClock.uptimeMillis() + 5000
         while (SystemClock.uptimeMillis() < deadline) {
-            automation.rootInActiveWindow?.match(label)
+            val root = automation.rootInActiveWindow ?: automation.windows.firstOrNull { it.isFocused }?.root
+            root?.match(label)
                 ?.let { return it }
             SystemClock.sleep(60)
         }
@@ -36,6 +37,42 @@ class NavigationTest {
         var node = find(label)
         while (!node.isClickable) node = checkNotNull(node.parent) { "$label 不可点击" }
         assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    @Test fun paydayPreviewCancelApplyAndRecreate() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("display",0)
+        val original = prefs.getInt("payday",1)
+        // API 28 can temporarily lose the active root after a dialog closes.
+        val previousInfo = automation.serviceInfo
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { screen ->
+                click("统计")
+                click("预算")
+                find("本月能花多少")
+                click("发薪日 · ${original}日")
+                click("31")
+                find("当月没有这一天时，从月末开始。")
+                click("取消")
+                click("发薪日 · ${original}日")
+                click("25")
+                click("应用账期")
+                find("发薪日 · 25日")
+                assertEquals(25,prefs.getInt("payday",1))
+                screen.recreate()
+                find("发薪日 · 25日")
+                click("返回")
+                click("流水")
+                val range = io.github.deeplycoffee.mutsumi.ledger.BillingCalendar(25).periodOf(java.time.LocalDate.now())
+                find("${range.start} 至 ${range.end}")
+            }
+        } finally {
+            automation.serviceInfo = previousInfo
+            prefs.edit().putInt("payday",original).apply()
+        }
     }
 
     @Test fun longAccountAndForeignAmountRemainReadable() {

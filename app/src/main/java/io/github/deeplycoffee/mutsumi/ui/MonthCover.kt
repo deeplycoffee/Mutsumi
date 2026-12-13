@@ -23,7 +23,7 @@ import java.time.YearMonth
 
 @Composable
 internal fun MonthCover(
-    month: YearMonth, totals: MonthlyTotals?, display: Display,
+    month: YearMonth, totals: MonthlyTotals?, display: Display, range: String?,
     change: (YearMonth) -> Unit, privacy: () -> Unit, open: (Detail) -> Unit
 ) {
     val hidden = display.privateMode
@@ -68,6 +68,7 @@ internal fun MonthCover(
                     Text("›", color = Color.White, fontSize = 24.sp)
                 }
             }
+            if (range != null) Text(range, Modifier.padding(bottom = 6.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
             Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }) {
                 Text("净支出", color = Color.White, style = MaterialTheme.typography.bodyMedium)
                 Text(expense, color = Color.White, style = AmountStyle.copy(

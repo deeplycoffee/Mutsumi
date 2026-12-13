@@ -100,3 +100,7 @@ ui/Reports 处理期间选择及明细，ReportCharts 使用 Compose Canvas 和�
 底栏切换时移除离开页的保存状态，快记与旋转仍保留。SubHeader 统一返回和来源，CategoryPicker 复用 storeChoice。流水按已加载页缓存分组，同一筛选追加时复用首批日汇总，写账或条件变化后重新查询。普通浏览靠近末尾预取下一页，多选保留手动边界。
 
 新增 :app:assemblePreview。继承 release，使用本地调试签名、R8 优化与默认 Android 规则，排除 src/debug 探针。供测试机覆盖安装，严禁作为正式发行签名。未增加依赖、权限或数据库版本。
+
+## M11.1 · 月度边界
+
+ledger 的 BillingCalendar 计算账期、归属及月切换。BookModel 持有本机偏好。Months 与 History 用左闭右开查询，Insights 用含两端的 Span。近六期趋势先以 SQL 按日期合计，再按同一账期分组，避免加载半年流水。预算按起始月取键，日历与复制使用相同算法。沿用两模块、原依赖和事务入口。

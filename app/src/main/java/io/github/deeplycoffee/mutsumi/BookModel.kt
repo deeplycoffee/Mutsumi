@@ -15,6 +15,7 @@ import io.github.deeplycoffee.mutsumi.data.*
 import io.github.deeplycoffee.mutsumi.ledger.Money
 import io.github.deeplycoffee.mutsumi.ledger.Span
 import kotlinx.coroutines.flow.combine
+import io.github.deeplycoffee.mutsumi.ledger.BillingCalendar
 import java.time.YearMonth
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -182,10 +183,21 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     // The save button and the underlying + share the same touch position.
     private var reopenAfter = 0L
 
+    var calendar by mutableStateOf(BillingCalendar(preferences.getInt("payday", 1)))
+        private set
+
+    fun setPayday(day: Int) {
+        val next = BillingCalendar(day)
+        if (calendar == next) return
+        preferences.edit().putInt("payday", day).apply()
+        calendar = next
+        invalidateHistory()
+    }
+
     fun insights(span: Span,
                  previous: Span? = null, summaryOnly: Boolean = false) = flow {
         val db = withContext(Dispatchers.IO) { app.database }
-        emitAll(db.insights(span, previous, summaryOnly))
+        emitAll(db.insights(span, previous, summaryOnly, calendar))
     }
 
     suspend fun savePlans(changes: List<Plan>) = withContext(Dispatchers.IO) {
@@ -195,7 +207,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
 
     fun report(month: YearMonth, role: String?, count: Int) = flow {
         val db = withContext(Dispatchers.IO) { app.database }
-        emitAll(db.overview(month, role = role, count = count))
+        emitAll(db.overview(month, role = role, count = count, calendar = calendar))
     }
 
     fun edit(open: Boolean) {

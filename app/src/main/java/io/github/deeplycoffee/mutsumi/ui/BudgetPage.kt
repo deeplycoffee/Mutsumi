@@ -26,7 +26,7 @@ private fun balance(left: Long) = if (left < 0) "超出 " + yuan(-left,false) el
 
 @Composable
 internal fun HomeLimits(model: BookModel, month: YearMonth) {
-    WithInsights(model, Span.month(month.atDay(1)), summaryOnly = true) { data ->
+    WithInsights(model, model.calendar.span(month), summaryOnly = true) { data ->
         val (today, near) = remember(data) { data.homeLimits(LocalDate.now()) }
         if (today != null || near != null) {
             Column(Modifier.padding(horizontal = Margin).fillMaxWidth()
@@ -42,20 +42,27 @@ internal fun HomeLimits(model: BookModel, month: YearMonth) {
 
 @Composable
 internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, close: () -> Unit) {
-    var date by rememberSaveable { mutableStateOf(if (initial == YearMonth.now()) LocalDate.now().toString() else initial.atDay(1).toString()) }
+    val calendar = model.calendar
+    var date by rememberSaveable(calendar) {
+        mutableStateOf((LocalDate.now().takeIf { it in calendar.span(initial) } ?: calendar.start(initial)).toString())
+    }
     val day = LocalDate.parse(date)
-    val month = Span.month(day)
+    val month = calendar.periodOf(day)
+    var payday by rememberSaveable { mutableStateOf(false) }
+    if (payday) PaydayDialog(model) { payday = false }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Plan?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf<Cycle?>(null) }
     Column {
         SubHeader(parent, "本月预算", close) {
-            FilledTonalButton({ adding = true }) { Text("添加限制") }
+            TextButton({ payday = true }) { Text("发薪日 · ${calendar.payday}日") }
         }
-        PeriodBar(month.label(), { n -> date = day.plusMonths(n).toString() }) {
+        PeriodBar(month.label(), { n -> date = calendar.span(calendar.monthOf(day).plusMonths(n)).let { target ->
+                (LocalDate.now().takeIf { it in target } ?: target.start).toString()
+            } }) {
             DateButton(day,month.label()) { date = it.toString() }
         }
         WithInsights(model, month) { data ->
@@ -74,52 +81,57 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                     error = runCatching { model.savePlans(changes) }.isFailure
                     saving = false
                     editing = null
-                    adding = false
+                    adding = null
                     copy = false
                 }
             }
             fun editLimit(limit: Allowance) {
-                editing = Plan(limit.category,limit.cycle,planKey(limit.cycle,day),limit.cap)
+                editing = Plan(limit.category,limit.cycle,calendar.anchor(limit.cycle, day),limit.cap)
             }
             Column(Modifier.verticalScroll(scroll).padding(horizontal = Margin),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (error) Text("保存失败，请检查分类状态后重试",color = MaterialTheme.colorScheme.error)
+                var menu by remember { mutableStateOf(false) }
                 if (total != null) {
                     Pace(data,total) { viewing = total }
                     TextButton({ editLimit(total) }) { Text("月上限 ${yuan(total.cap,false)}  ·  调整") }
                 } else {
-                    FilledTonalButton({ editing = Plan("",Cycle.MONTH,month.start.toString(),null) },Modifier.fillMaxWidth()) { Text("设置月总额") }
+                    BudgetIntro { editing = Plan("", Cycle.MONTH, calendar.anchor(Cycle.MONTH,day), null) }
                 }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween,verticalAlignment = Alignment.CenterVertically) {
-                    Text("分类预算",style = MaterialTheme.typography.titleLarge)
-                    TextButton({ copy = true }) { Text("复制上月") }
-                }
-                val categories = limits.filter { it.cycle == Cycle.MONTH && it.category.isNotEmpty() }
-                if (categories.isEmpty()) Text("可为餐饮、住所等分别设置上限",style = MaterialTheme.typography.bodyMedium)
-                categories.forEach { limit -> Meter(model,limit,{ viewing = limit }) { editLimit(limit) } }
-                HorizontalDivider()
-                Text("每日与每周",style = MaterialTheme.typography.titleLarge)
-                val special = plans.any { it.cycle == Cycle.CALENDAR && it.anchor == date }
-                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer,MaterialTheme.shapes.large),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        DateButton(day,"$date · " + (if (work) "工作日" else "周末") + " ›") { date = it.toString() }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("添加限制", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Box {
+                        TextButton({ menu = true }) { Text("日期与复制  ▾") }
+                        DropdownMenu(menu, { menu = false }) {
+                            val special = plans.any { it.cycle == Cycle.CALENDAR && it.anchor == date }
+                            DateButton(day, "$date · " + if (work) "工作日" else "休息日") { date = it.toString(); menu = false }
+                            DropdownMenuItem(text = { Text(if (special) "恢复默认" else if (work) "改为休息日" else "改为工作日") },
+                                onClick = {
+                                    menu = false
+                                    save(listOf(Plan("", Cycle.CALENDAR, date, if (special) null else if (work) 0L else 1L)))
+                                }, enabled = !saving)
+                            DropdownMenuItem(text = { Text("复制上月") }, onClick = { menu = false; copy = true })
+                        }
                     }
-                    TextButton({
-                        save(listOf(Plan("",Cycle.CALENDAR,date, if (special) null else if (work) 0L else 1L)))
-                    },enabled = !saving) { Text(if (special) "恢复默认" else if (work) "改为休息日" else "改为工作日") }
                 }
-                limits.filter { it.span.days == 1 }.forEach { limit -> Meter(model,limit,{ viewing = limit }) { editLimit(limit) } }
-                plans.forDay(day).filter { it.cycle == if (work) Cycle.WEEKEND else Cycle.WORKDAY }.forEach { other ->
-                    TextButton({ editing = other }) { Text("${model.categoryName(other.category)} · ${cycles[other.cycle]} ${yuan(other.cap!!,false)}  ›") }
-                }
-                Text(week.label(),style = MaterialTheme.typography.labelMedium)
-                limits.filter { it.span.days == 7 }.forEach { limit ->
+                val active = remember(plans,day,calendar) { plans.forDay(day,calendar) }
+                val categories = limits.filter { it.cycle == Cycle.MONTH && it.category.isNotEmpty() }
+                BudgetOption("01", "按分类", if (categories.isEmpty()) "例如，餐饮每月 1,000 元" else "添加一个分类") { adding = Cycle.MONTH }
+                categories.forEach { limit -> Meter(model,limit,{ viewing = limit }) { editLimit(limit) } }
+                val weeks = limits.filter { it.span.days == 7 }
+                BudgetOption("02", "按周", if (weeks.isEmpty()) "例如，游戏每周 120 元" else week.label()) { adding = Cycle.REPEAT }
+                weeks.forEach { limit ->
                     Meter(model,limit,{ viewing = limit }) { editLimit(limit) }
                     WeekBars(data,limit,day) { selected ->
                         val rows = data.details(limit).filter { it.date == selected }
                         single = model.categoryName(limit.category) + " · $selected" to rows
                     }
+                }
+                val daily = active.filter { it.cycle == Cycle.WORKDAY || it.cycle == Cycle.WEEKEND }
+                BudgetOption("03", "工作日与周末", if (daily.isEmpty()) "例如，平日 80 元，周末 150 元" else "$date · " + if (work) "工作日" else "休息日") { adding = Cycle.WORKDAY }
+                limits.filter { it.span.days == 1 }.forEach { limit -> Meter(model,limit,{ viewing = limit }) { editLimit(limit) } }
+                daily.filter { it.cycle == if (work) Cycle.WEEKEND else Cycle.WORKDAY }.forEach { other ->
+                    TextButton({ editing = other }) { Text("${model.categoryName(other.category)} · ${cycles[other.cycle]} ${yuan(other.cap!!,false)}  ›") }
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -128,8 +140,8 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                 Statement(model,model.categoryName(limit.category) + " · " + limit.span.label() +
                     "\n限额 " + yuan(limit.cap,false) + " · " + balance(limit.left),data.details(limit)) { viewing = null }
             }
-            if (adding || editing != null) {
-                PlanEditor(model, day, plans, editing, saving, { editing = null; adding = false }) { save(listOf(it)) }
+            if (adding != null || editing != null) {
+                PlanEditor(model, day, plans, editing, adding, saving, { editing = null; adding = null }, ::save)
             }
             if (copy) CopyPlans(model,day,plans,saving,{ copy = false },::save)
         }
@@ -221,5 +233,42 @@ private fun WeekBars(data: Snapshot, limit: Allowance, day: LocalDate, pick: (Lo
             Text("${days[index]}   " + (if (values[index] < 0) "净退款 " else "净支出 ") +
                 yuan(kotlin.math.abs(values[index]),false) + "  ›")
         }
+    }
+}
+
+@Composable
+private fun BudgetIntro(setTotal: () -> Unit) {
+    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(CoverInk,Peacock)), MaterialTheme.shapes.extraLarge)) {
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            repeat(9) { i ->
+                val line = Path().apply {
+                    moveTo(w*.58f,h*.92f)
+                    cubicTo(w*.75f,h*(.98f-i*.06f),w*.77f,h*(.18f+i*.08f),w*.99f,h*.25f)
+                }
+                drawPath(line, Amber.copy(alpha=.48f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
+            drawCircle(Amber, 5.dp.toPx(), Offset(w*.84f,h*.22f))
+        }
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("本月能花多少", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text("也可以直接给分类设限", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            Button(setTotal, colors = ButtonDefaults.buttonColors(containerColor = Amber, contentColor = CoverInk)) { Text("设置总额") }
+        }
+    }
+}
+
+@Composable
+private fun BudgetOption(index: String, title: String, hint: String, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().background(colors.surface, MaterialTheme.shapes.large).clickable(onClick = open).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(index, color = colors.primary, style = AmountStyle.copy(fontSize = 19.sp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(hint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("＋", color = colors.primary, fontSize = 22.sp)
     }
 }

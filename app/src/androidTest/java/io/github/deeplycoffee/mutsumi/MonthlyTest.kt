@@ -33,6 +33,33 @@ class MonthlyTest {
         ZonedDateTime.parse("${date}T12:00:00+08:00[Asia/Hong_Kong]")
     }
 
+    @Test fun paydayAcrossNewYearUsesOneKeyForReportsAndBudgets() = fixture { db ->
+        val calendar = BillingCalendar(25)
+        val span = calendar.span(dec)
+        listOf("2026-12-24","2026-12-25","2027-01-24","2027-01-25").forEachIndexed { i, date ->
+            writer(db,date).save(Request("p$i",Kind.EXPENSE,Money.parse("${i+1}"),category = "food"))
+        }
+        val key = calendar.anchor(Cycle.MONTH,span.end)
+        assertEquals("2026-12-01",key)
+        db.applyPlans(listOf(Plan("",Cycle.MONTH,key,10000),Plan("food",Cycle.MONTH,key,6000),
+            Plan("",Cycle.WORKDAY,key,8000),Plan("",Cycle.WEEKEND,key,15000)))
+        val snapshot = db.insights(span,calendar.span(dec.minusMonths(1)),calendar = calendar).first()
+        assertEquals(500L,db.overview(dec,calendar = calendar).first().totals.expense)
+        assertEquals(500L,snapshot.breakdown(span).expense)
+        assertEquals(500L,snapshot.trend.last().expense)
+        assertEquals(100L,snapshot.trend[4].expense)
+        val limits = snapshot.budgets(span.end)
+        assertEquals(5500L,limits.single { it.category == "food" }.left)
+        assertEquals(14700L,snapshot.dailyLeft(span.end))
+        assertEquals(7800L,snapshot.dailyLeft(span.start))
+        assertEquals(2,snapshot.details(limits.first()).size)
+        assertEquals(listOf("2027-01-24","2026-12-25"),
+            db.history().page(HistoryFilter(dec.toString(),calendar = calendar)).map { it.bookDate })
+        assertEquals(300L,db.overview(dec).first().totals.expense)
+        assertEquals(10000L,db.insights(Span.month(dec.atDay(1))).first().budgets(dec.atDay(1))
+            .single { it.cycle == Cycle.MONTH && it.category == "" }.cap)
+    }
+
     @Test fun s1AndBudgetIsolation() = fixture { db ->
         val dao = db.months()
         val pay = Request("salary", Kind.INCOME, Money.parse("12400"))

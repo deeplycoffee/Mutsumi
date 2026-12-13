@@ -25,6 +25,7 @@ import io.github.deeplycoffee.mutsumi.data.EntryRow
 import io.github.deeplycoffee.mutsumi.data.Group
 import io.github.deeplycoffee.mutsumi.data.HistoryFilter
 import io.github.deeplycoffee.mutsumi.ledger.Kind
+import io.github.deeplycoffee.mutsumi.ledger.Span
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.foundation.shape.CircleShape
@@ -44,8 +45,9 @@ internal fun History(
     val colors = MaterialTheme.colorScheme
     val today = remember { LocalDate.now() }
     var refund by remember { mutableStateOf<io.github.deeplycoffee.mutsumi.data.EntryRow?>(null) }
-    var monthText by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
-    var selectedDate by rememberSaveable { mutableStateOf<String?>(null) }
+    val calendar = model.calendar
+    var monthText by rememberSaveable(calendar) { mutableStateOf(calendar.monthOf(today).toString()) }
+    var selectedDate by rememberSaveable(calendar) { mutableStateOf<String?>(null) }
     var mode by rememberSaveable { mutableStateOf("月历") }
     var query by rememberSaveable { mutableStateOf("") }
     var kindName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -65,13 +67,14 @@ internal fun History(
     val scope = rememberCoroutineScope()
     val month = remember(monthText) { YearMonth.parse(monthText) }
     val kind = kindName?.let { runCatching { Kind.valueOf(it) }.getOrNull() }
-    val anchor = selectedDate?.let(LocalDate::parse) ?: today.takeIf { YearMonth.from(it) == month } ?: month.atDay(1)
+    val span = calendar.span(month)
+    val anchor = selectedDate?.let(LocalDate::parse) ?: today.takeIf { it in span } ?: span.start
     LaunchedEffect(display.privateMode) {
         if (display.privateMode) { query = ""; searching = false; selecting = false; selectedIds = emptyList() }
     }
     val weekStart = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
     val filter = HistoryFilter(
-        month = monthText,
+        month = monthText, calendar = calendar,
         selectedDate = if (mode == "周历") null else selectedDate,
         rangeStart = if (mode == "周历") weekStart.toString() else null,
         rangeEnd = if (mode == "周历") weekStart.plusDays(7).toString() else null,
@@ -132,7 +135,7 @@ internal fun History(
                         if (mode == "周历") {
                             val date = anchor.plusWeeks(step)
                             selectedDate = date.toString()
-                            monthText = YearMonth.from(date).toString()
+                            monthText = calendar.monthOf(date).toString()
                         } else {
                             monthText = month.plusMonths(step).toString()
                             selectedDate = null
@@ -158,19 +161,22 @@ internal fun History(
                         }
                     }
                 }
+                if (calendar.payday != 1 && mode != "周历") item {
+                    Text(span.label(), Modifier.padding(horizontal = Margin), style = MaterialTheme.typography.labelMedium)
+                }
                 if (searching && !display.privateMode) item {
                     OutlinedTextField(query, { query = it.take(80) }, Modifier.fillMaxWidth().padding(horizontal = Margin),
                         singleLine = true, label = { Text("搜索备注") })
                 }
                 if (mode == "月历") item {
-                    MonthCalendar(month, calendarDaily, selectedDate, today) { date ->
+                    MonthCalendar(span, calendarDaily, selectedDate, today) { date ->
                         selectedDate = if (selectedDate == date.toString()) null else date.toString()
                     }
                 }
                 if (mode == "周历") item {
                     WeekCalendar(weekStart, daily, anchor.toString()) { date ->
                         selectedDate = date.toString()
-                        monthText = YearMonth.from(date).toString()
+                        monthText = calendar.monthOf(date).toString()
                         mode = "列表"
                     }
                 }
@@ -362,13 +368,13 @@ internal fun History(
 }
 
 @Composable
-private fun MonthCalendar(month: YearMonth, totals: Map<String, DayTotal>, selected: String?, today: LocalDate,
+private fun MonthCalendar(span: Span, totals: Map<String, DayTotal>, selected: String?, today: LocalDate,
     onSelect: (LocalDate) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val weeks = remember(month) {
-        val offset = month.atDay(1).dayOfWeek.value - 1
-        (List(offset) { null } + List(month.lengthOfMonth()) { month.atDay(it + 1) }).chunked(7)
+    val weeks = remember(span) {
+        val offset = span.start.dayOfWeek.value - 1
+        (List(offset) { null } + List(span.days) { span.start.plusDays(it.toLong()) }).chunked(7)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth()) {
@@ -393,7 +399,7 @@ private fun MonthCalendar(month: YearMonth, totals: Map<String, DayTotal>, selec
                         Column(Modifier.weight(1f).heightIn(min = 48.dp).padding(2.dp).background(fill, RoundedCornerShape(12.dp))
                             .clickable { onSelect(date) }.semantics { contentDescription = date.toString() },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium,
+                            Text(if (date.dayOfMonth == 1 && date != span.start) "${date.monthValue}/1" else date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium,
                                 color = if (selected == key || date == today) ink else colors.onSurface)
                             Box(Modifier.size(4.dp).background(if (active) ink else Color.Transparent,CircleShape))
                         }

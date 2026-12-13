@@ -42,7 +42,9 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
     }
     val pending by remember { model.pending.catch { emit(0) } }.collectAsState(0)
     val live by remember { model.latestLive.catch { emit(null) } }.collectAsState(null)
-    var selected by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    val calendar = model.calendar
+    val current = calendar.monthOf(java.time.LocalDate.now())
+    var selected by rememberSaveable(calendar) { mutableStateOf(current.toString()) }
     var planning by rememberSaveable { mutableStateOf(false) }
     if (planning && !model.display.privateMode) {
         BackHandler { planning = false }
@@ -54,7 +56,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
     val filter = detail
     val display = model.display
     BackHandler(filter != null) { detail = null }
-    key(month, filter) {
+    key(month, filter, calendar) {
         var count by rememberSaveable { mutableIntStateOf(50) }
         var retry by remember { mutableIntStateOf(0) }
         var failed by remember { mutableStateOf(false) }
@@ -68,7 +70,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = Section)) {
             if (filter == null) {
                 item {
-                    MonthCover(month, data?.totals, display,
+                    MonthCover(month, data?.totals, display, calendar.span(month).takeIf { calendar.payday != 1 }?.label(),
                         change = { selected = it.toString() },
                         privacy = { model.changeDisplay(display.copy(privateMode = !display.privateMode)) },
                         open = { detail = it })
@@ -90,11 +92,11 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                 data == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 else -> {
                     if (filter == null) item {
-                        if (month == YearMonth.now()) InstantDeck(model, live, Modifier.padding(horizontal = Margin).padding(top = 12.dp))
+                        if (month == current) InstantDeck(model, live, Modifier.padding(horizontal = Margin).padding(top = 12.dp))
                         BudgetMeter(data.totals, display.privateMode) {
                             planning = !display.privateMode
                         }
-                        if (!display.privateMode && month == YearMonth.now()) HomeLimits(model, month)
+                        if (!display.privateMode && month == current) HomeLimits(model, month)
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

@@ -191,12 +191,13 @@ internal fun SixMonths(points: List<MonthPoint>, numbers: Boolean, jump: (String
 internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
     val span = report.span
     var month by rememberSaveable { mutableStateOf(YearMonth.from(if (LocalDate.now() in span) LocalDate.now() else span.start).toString()) }
-    val first = YearMonth.parse(month).atDay(1)
+    val compact = span.days <= 31
+    val first = if (compact) span.start else YearMonth.parse(month).atDay(1)
     val peak = report.days.values.maxOfOrNull { it.amount }?.coerceAtLeast(1) ?: 1
     val colors = MaterialTheme.colorScheme
     Column {
         Text("每日净支出", style = MaterialTheme.typography.titleLarge)
-        if (span != Span.month(first)) PeriodBar(month, { n ->
+        if (!compact) PeriodBar(month, { n ->
             val target = YearMonth.parse(month).plusMonths(n)
             if (target.atDay(1) <= span.end && target.atEndOfMonth() >= span.start) month = target.toString()
         })
@@ -204,7 +205,7 @@ internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
             Row { "一二三四五六日".forEach { Text(it.toString(),Modifier.weight(1f).padding(vertical = 8.dp),
                 textAlign = TextAlign.Center,style = MaterialTheme.typography.labelMedium) } }
             val start = Span.week(first).start
-            val stop = first.plusMonths(1)
+            val stop = if (compact) span.end.plusDays(1) else first.plusMonths(1)
             for (week in 0..5) {
                 if (start.plusWeeks(week.toLong()) >= stop) break
                 Row {
@@ -219,7 +220,8 @@ internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
                                 Surface({ if (item != null) open(date.toString(),item.rows) }, enabled = item != null,
                                     modifier = Modifier.semantics { contentDescription = "$date " + if (item != null) yuan(n,false) else "无支出" },
                                     color = fill, shape = MaterialTheme.shapes.small) {
-                                    Text(date.dayOfMonth.toString(),Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                                    Text(if (date.dayOfMonth == 1 && date != first) "${date.monthValue}/1" else date.dayOfMonth.toString(),
+                                        Modifier.fillMaxWidth().padding(vertical = 13.dp),
                                         textAlign = TextAlign.Center,style = MaterialTheme.typography.labelMedium,
                                         color = if (n < 0) CoverInk else if (strength > .55f) colors.onPrimary else colors.onSurface)
                                 }
@@ -230,7 +232,7 @@ internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
             }
             Text("色深表示支出高 · 紫色为净退款 · 点日期查看",style = MaterialTheme.typography.labelMedium)
         } else {
-            report.days.filterKeys { YearMonth.from(it).toString() == month }.forEach { (date,item) ->
+            report.days.filterKeys { compact || YearMonth.from(it).toString() == month }.forEach { (date,item) ->
                 TextButton({ open(date.toString(),item.rows) }) { Text("$date   ${yuan(item.amount,false)}  ›") }
             }
         }

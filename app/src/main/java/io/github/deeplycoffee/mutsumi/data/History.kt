@@ -3,6 +3,7 @@ package io.github.deeplycoffee.mutsumi.data
 import androidx.room.Dao
 import androidx.room.Query
 import io.github.deeplycoffee.mutsumi.ledger.Kind
+import io.github.deeplycoffee.mutsumi.ledger.BillingCalendar
 import java.time.YearMonth
 
 data class HistoryFilter(
@@ -14,11 +15,12 @@ data class HistoryFilter(
     val account: String? = null,
     val category: String? = null,
     val text: String = "",
-    val showVoided: Boolean = false
+    val showVoided: Boolean = false,
+    val calendar: BillingCalendar = BillingCalendar()
 ) {
-    val start get() = rangeStart ?: selectedDate ?: YearMonth.parse(month).atDay(1).toString()
+    val start get() = rangeStart ?: selectedDate ?: calendar.start(YearMonth.parse(month)).toString()
     val end get() = rangeEnd ?: selectedDate?.let { java.time.LocalDate.parse(it).plusDays(1).toString() }
-        ?: YearMonth.parse(month).plusMonths(1).atDay(1).toString()
+        ?: calendar.start(YearMonth.parse(month).plusMonths(1)).toString()
     val active get() = kind != null || account != null || category != null || text.isNotBlank() || showVoided
 
     fun clearFilters() = copy(kind = null, account = null, category = null, text = "", showVoided = false)

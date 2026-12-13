@@ -36,6 +36,8 @@ internal fun Settings(model: BookModel) {
         InboxPage(model, pending, "设置") { inbox = null }
         return
     }
+    var payday by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (payday) PaydayDialog(model) { payday = false }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.verticalScroll(rememberScrollState())) {
         BookHeader("设置") { TextButton({ automation = true }) { Text("权限管理") } }
@@ -62,6 +64,8 @@ internal fun Settings(model: BookModel) {
             BillImport(model)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            MenuLine("发薪日与账期", "每月 ${model.calendar.payday} 日", io.github.deeplycoffee.mutsumi.R.drawable.ic_book) { payday = true }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("外观", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
