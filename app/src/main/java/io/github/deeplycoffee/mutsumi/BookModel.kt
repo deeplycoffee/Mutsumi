@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.deeplycoffee.mutsumi.feature.entry.Draft
 import io.github.deeplycoffee.mutsumi.data.*
 import io.github.deeplycoffee.mutsumi.ledger.Money
+import io.github.deeplycoffee.mutsumi.ledger.Span
 import kotlinx.coroutines.flow.combine
 import java.time.YearMonth
 import kotlinx.coroutines.flow.emitAll
@@ -155,7 +156,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         private set
 
     fun updateDraft(next: Draft) {
-        if (saving || !editing || budgetMonth != null) return
+        if (saving || !editing) return
         draft = next
         error = null
     }
@@ -181,20 +182,24 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     // The save button and the underlying + share the same touch position.
     private var reopenAfter = 0L
 
+    fun insights(span: Span,
+                 previous: Span? = null, summaryOnly: Boolean = false) = flow {
+        val db = withContext(Dispatchers.IO) { app.database }
+        emitAll(db.insights(span, previous, summaryOnly))
+    }
+
+    suspend fun savePlans(changes: List<Plan>) = withContext(Dispatchers.IO) {
+        check(!display.privateMode)
+        app.database.applyPlans(changes)
+    }
+
     fun report(month: YearMonth, role: String?, count: Int) = flow {
         val db = withContext(Dispatchers.IO) { app.database }
         emitAll(db.overview(month, role = role, count = count))
     }
 
-    var budgetMonth by mutableStateOf<YearMonth?>(null)
-        private set
-    var existingBudget by mutableStateOf<Long?>(null)
-        private set
-
-    fun edit(open: Boolean, month: YearMonth? = null, limit: Long? = null) {
+    fun edit(open: Boolean) {
         if (saving || editing == open || (open && SystemClock.uptimeMillis() < reopenAfter)) return
-        budgetMonth = month
-        existingBudget = limit
         val last = preferences.getString("recentAccount", "cash")
         draft = Draft(account = choices.find { it.id == last && !it.archived }?.id ?: "cash")
         if (!open) shared = null
@@ -206,13 +211,13 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     var shared by mutableStateOf<SharedInput?>(null)
 
     fun share(input: SharedInput) {
-        if (saving || budgetMonth != null || display.privateMode) return
+        if (saving || display.privateMode) return
         edit(true)
         if (editing) shared = input
     }
 
     fun applyInput(next: Draft, value: String) {
-        if (saving || !editing || budgetMonth != null) return
+        if (saving || !editing) return
         val active = choices.filterNot { it.archived }
         updateDraft(next.copy(account = active.find { it.id == next.account && it.type.account }?.id ?: "cash",
             category = active.find { it.id == next.category }?.id))
@@ -353,44 +358,31 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun save(remove: Boolean = false) {
+    fun save() {
         if (!editing || saving || rows == null || unavailable) return
-        val month = budgetMonth
-        if (remove && (month == null || existingBudget == null)) return
-        val money = if (remove) null else try {
+        val money = try {
             Money.parse(amount)
         } catch (_: IllegalArgumentException) {
             error = "请输入正数，最多两位小数"
             return
         }
-        val request = if (month == null) {
-            if (draft.kind.movesFunds && draft.target == null) {
-                error = "请先选择不同的收款账户"
-                return
-            }
-            try {
-                draft.request(checkNotNull(money))
-            } catch (_: IllegalArgumentException) {
-                error = "请检查手续费与金额，最多两位小数"
-                return
-            }
-        } else null
+        if (draft.kind.movesFunds && draft.target == null) {
+            error = "请先选择不同的收款账户"
+            return
+        }
+        val request = try {
+            draft.request(money)
+        } catch (_: IllegalArgumentException) {
+            error = "请检查手续费与金额，最多两位小数"
+            return
+        }
         saving = true
         error = null
         viewModelScope.launch {
             try {
                 val db = withContext(Dispatchers.IO) { app.database }
-                when {
-                    request != null -> {
-                        if (LedgerWriter(db).save(request)) {
-                            invalidateHistory()
-                        }
-                        preferences.edit().putString("recentAccount", request.account).apply()
-                    }
-                    month == null -> error("缺少预算月份")
-                    money == null -> db.months().remove("personal", "CNY", month.toString())
-                    else -> db.months().put(Budget("personal", "CNY", month.toString(), money.minor))
-                }
+                if (LedgerWriter(db).save(request)) invalidateHistory()
+                preferences.edit().putString("recentAccount", request.account).apply()
                 reopenAfter = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout()
                 draft = Draft()
                 editing = false

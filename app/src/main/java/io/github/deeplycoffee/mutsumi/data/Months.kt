@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.map
 
 @Entity(tableName = "budget", primaryKeys = ["book", "currency", "month"])
 data class Budget(val book: String, val currency: String, val month: String, val minor: Long) {
-    init { require(minor > 0) }
+    init { require(minor >= 0) }
 }
 
 data class Overview(val totals: MonthlyTotals, val latest: List<EntryRow>)
@@ -28,7 +28,7 @@ interface Months {
     @Query("""
         SELECT COALESCE(SUM(CASE WHEN p.role='EXPENSE' THEN p.minor END),0) AS expense,
                COALESCE(SUM(CASE WHEN p.role='INCOME' THEN p.minor END),0) AS income,
-               (SELECT minor FROM budget WHERE book=:book AND currency=:currency AND month=:month) AS [limit]
+               (SELECT minor FROM budget WHERE book=:book AND currency=:currency AND month=:month) AS [limit], 1 AS explicitZero
         FROM entry e JOIN posting p ON p.entryId=e.id
     """ + SCOPE)
     suspend fun totals(book: String, currency: String, month: String, start: String, end: String): MonthlyTotals

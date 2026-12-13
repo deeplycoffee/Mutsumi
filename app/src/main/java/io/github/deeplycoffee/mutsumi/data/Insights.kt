@@ -1,0 +1,159 @@
+package io.github.deeplycoffee.mutsumi.data
+
+import androidx.room.*
+import io.github.deeplycoffee.mutsumi.ledger.*
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.*
+
+// A null weekly cap suspends that week or stops a series without erasing its past.
+@Entity(tableName = "plan", primaryKeys = ["category", "cycle", "anchor"])
+data class Plan(val category: String, val cycle: Cycle, val anchor: String, val cap: Long?) {
+    init { require(cap == null || cap >= 0) }
+}
+
+data class Line(@Embedded val entry: EntryRow, val role: Role, val amount: Long, val groupId: String, val shop: String?) {
+    @Ignore val date = LocalDate.parse(entry.bookDate)
+}
+
+data class DaySpend(val day: String, val category: String, val minor: Long)
+
+data class MonthPoint(val month: String, val expense: Long?, val income: Long?)
+
+private const val POSTINGS = """
+    FROM entry e JOIN posting p ON e.id=p.entryId AND p.role IN ('EXPENSE','INCOME')
+"""
+private const val SCOPE = """
+    WHERE e.book='personal' AND e.currency='CNY' AND e.voided=0 AND e.bookDate BETWEEN :start AND :end
+"""
+
+@Dao
+interface Insights {
+    @Query("""SELECT e.*, p.role, p.minor AS amount,
+        COALESCE(o.category,e.category,CASE WHEN e.kind IN ('TRANSFER','REPAYMENT') THEN '#fee' ELSE '#other' END) AS groupId,
+        (SELECT c.merchant FROM candidate c WHERE c.entryId=COALESCE(e.originalId,e.id)
+            AND c.merchant IS NOT NULL ORDER BY c.received DESC,c.id LIMIT 1) AS shop
+        """ + POSTINGS + " LEFT JOIN entry o ON e.originalId=o.id " + SCOPE +
+        " ORDER BY e.bookDate DESC,e.createdAt DESC,e.id DESC")
+    suspend fun lines(start: String, end: String): List<Line>
+
+    @Query("""SELECT substr(e.bookDate,1,7) AS month,
+        SUM(CASE WHEN p.role='EXPENSE' THEN p.minor END) AS expense,
+        SUM(CASE WHEN p.role='INCOME' THEN p.minor END) AS income
+        """ + POSTINGS + SCOPE + " GROUP BY substr(e.bookDate,1,7)")
+    suspend fun trend(start: String, end: String): List<MonthPoint>
+
+    @Query("""SELECT e.bookDate AS day, COALESCE(o.category,e.category,'') AS category, SUM(p.minor) AS minor
+        """ + POSTINGS + " LEFT JOIN entry o ON e.originalId=o.id " + SCOPE +
+        " AND p.role='EXPENSE' GROUP BY e.bookDate,COALESCE(o.category,e.category,'')")
+    suspend fun daily(start: String, end: String): List<DaySpend>
+
+    @Query("SELECT * FROM plan ORDER BY anchor,cycle,category")
+    suspend fun plans(): List<Plan>
+
+    @Query("SELECT * FROM budget WHERE book='personal' AND currency='CNY' AND month=:month")
+    suspend fun total(month: String): Budget?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(plan: Plan)
+
+    @Delete suspend fun delete(plan: Plan)
+
+    @Query("DELETE FROM plan WHERE category=:category AND cycle IN ('WEEK','REPEAT') AND anchor>=:start")
+    suspend fun replaceFuture(category: String, start: String)
+}
+
+fun planKey(cycle: Cycle, day: LocalDate): String = when (cycle) {
+    Cycle.WEEK, Cycle.REPEAT -> Span.week(day).start
+    Cycle.CALENDAR -> day
+    else -> day.withDayOfMonth(1)
+}.toString()
+
+fun List<Plan>.isWorkday(day: LocalDate): Boolean =
+    find { it.cycle == Cycle.CALENDAR && it.anchor == day.toString() }?.let { it.cap == 1L }
+        ?: (day.dayOfWeek.value <= 5)
+
+fun List<Plan>.forDay(day: LocalDate): List<Plan> {
+    val monday = planKey(Cycle.WEEK, day)
+    val weekly = filter { it.cycle == Cycle.REPEAT && it.anchor <= monday }
+        .sortedBy { it.anchor }.associateBy { it.category }.toMutableMap()
+    filter { it.cycle == Cycle.WEEK && it.anchor == monday }.forEach { weekly[it.category] = it }
+    return (filter { it.cycle in monthlyCycles && it.anchor == planKey(Cycle.MONTH, day) } +
+        weekly.values).filter { it.cap != null }
+}
+
+private val monthlyCycles = setOf(Cycle.MONTH, Cycle.WORKDAY, Cycle.WEEKEND)
+
+data class Snapshot(val rows: List<Line>, val plans: List<Plan>, val trend: List<MonthPoint>,
+    val spend: List<Spend> = rows.filter { it.role == Role.EXPENSE }.map { Spend(it.date, it.groupId, it.amount) }
+) {
+
+    fun budgets(day: LocalDate): List<Allowance> {
+        val active = if (plans.isWorkday(day)) Cycle.WORKDAY else Cycle.WEEKEND
+        return plans.forDay(day).mapNotNull {
+            val span = when (it.cycle) {
+                Cycle.MONTH -> Span.month(day)
+                Cycle.WEEK, Cycle.REPEAT -> Span.week(day)
+                active -> Span(day)
+                else -> return@mapNotNull null
+            }
+            Allowance(it.cycle, it.category, span, requireNotNull(it.cap), spend.usage(span, it.category))
+        }
+    }
+
+    fun dailyLeft(day: LocalDate): Long? {
+        val all = budgets(day).filter { it.category.isEmpty() }
+        return all.firstOrNull { it.span.days == 1 }?.left ?: all.find { it.cycle == Cycle.MONTH }?.let {
+            it.left.coerceAtLeast(0) / (day.lengthOfMonth() - day.dayOfMonth + 1)
+        }
+    }
+}
+
+fun BookDatabase.insights(span: Span, previous: Span? = null, summaryOnly: Boolean = false): Flow<Snapshot> {
+    val start = minOf(Span.week(span.start).start, previous?.start ?: span.start)
+    val end = Span.week(span.end).end
+    val last = YearMonth.from(span.end)
+    return invalidationTracker.createFlow("entry","posting","budget","plan","candidate").map {
+        withTransaction {
+            val dao = insights()
+            val totals = listOf(last.minusMonths(1), last).mapNotNull { month ->
+                dao.total(month.toString())?.let { Plan("", Cycle.MONTH, month.atDay(1).toString(), it.minor) }
+            }
+            val series = if (previous == null) emptyList() else {
+                val points = dao.trend(last.minusMonths(5).atDay(1).toString(), last.atEndOfMonth().toString())
+                (5L downTo 0L).map { n ->
+                    val label = last.minusMonths(n).toString()
+                    points.find { it.month == label } ?: MonthPoint(label, null, null)
+                }
+            }
+            val limits = totals + dao.plans()
+            if (summaryOnly) {
+                val days = if (limits.isEmpty()) emptyList() else dao.daily(start.toString(), end.toString())
+                Snapshot(emptyList(),limits,series,days.map { Spend(LocalDate.parse(it.day),it.category,it.minor) })
+            } else Snapshot(dao.lines(start.toString(), end.toString()), limits, series)
+        }
+    }.flowOn(Dispatchers.IO)
+}
+
+suspend fun BookDatabase.applyPlans(changes: List<Plan>) = withTransaction {
+    for (plan in changes) {
+        val (category, cycle, anchor, cap) = plan
+        val day = LocalDate.parse(anchor)
+        require(anchor == planKey(cycle, day))
+        if (category.isNotEmpty() && cap != null) {
+            val choice = requireNotNull(choices().find(category))
+            require(choice.type == Group.EXPENSE && !choice.archived)
+        }
+        if (cycle == Cycle.CALENDAR) require(category.isEmpty() && (cap == null || cap in 0L..1L))
+        if (cycle == Cycle.MONTH && category.isEmpty()) {
+            val month = YearMonth.from(day).toString()
+            if (cap == null) months().remove("personal","CNY",month)
+            else months().put(Budget("personal","CNY",month,cap))
+        } else {
+            if (cycle == Cycle.REPEAT) insights().replaceFuture(category, anchor)
+            if (cap == null && cycle != Cycle.REPEAT && cycle != Cycle.WEEK) insights().delete(plan)
+            else insights().put(plan)
+        }
+    }
+}

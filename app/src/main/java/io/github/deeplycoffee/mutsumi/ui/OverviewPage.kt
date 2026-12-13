@@ -43,6 +43,12 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
     val pending by remember { model.pending.catch { emit(0) } }.collectAsState(0)
     val live by remember { model.latestLive.catch { emit(null) } }.collectAsState(null)
     var selected by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var planning by rememberSaveable { mutableStateOf(false) }
+    if (planning && !model.display.privateMode) {
+        BackHandler { planning = false }
+        BudgetPage(model, YearMonth.parse(selected)) { planning = false }
+        return
+    }
     var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
     val month = YearMonth.parse(selected)
     val filter = detail
@@ -86,8 +92,9 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                     if (filter == null) item {
                         if (month == YearMonth.now()) InstantDeck(model, live, Modifier.padding(horizontal = Margin).padding(top = 12.dp))
                         BudgetMeter(data.totals, display.privateMode) {
-                            model.edit(true, month, data.totals.limit)
+                            planning = !display.privateMode
                         }
+                        if (!display.privateMode && month == YearMonth.now()) HomeLimits(model, month)
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -124,7 +131,7 @@ private fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, edit: () -> Unit
                 over -> "预算剩余 · 已超支"
                 else -> "预算剩余"
             }, Modifier.weight(1f))
-            TextButton(onClick = edit) { Text(if (remaining == null) "设置预算" else "调整预算") }
+            TextButton(onClick = edit, enabled = !hidden) { Text(if (remaining == null) "设置预算" else "调整预算") }
         }
         Text(amount, color = tint, style = AmountStyle.copy(fontSize = if (amount.length > 11) 23.sp else 34.sp))
         val limit = totals.limit
@@ -134,7 +141,7 @@ private fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, edit: () -> Unit
                 Box(Modifier.fillMaxHeight().fillMaxWidth(totals.fraction ?: 0f).background(tint, CircleShape))
             }
             Spacer(Modifier.height(6.dp))
-            Text("已用 ${totals.usedPercent}%   /   预算 ${yuan(limit, false)}",
+            Text(if (limit == 0L) "零额度 · 预算 ¥0.00" else "已用 ${totals.usedPercent}%   /   预算 ${yuan(limit, false)}",
                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
     }

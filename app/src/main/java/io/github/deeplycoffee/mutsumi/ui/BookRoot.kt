@@ -38,7 +38,7 @@ internal fun BookRoot(model: BookModel) {
                             when (page) {
                                 Page.Home -> OverviewPage(model, home)
                                 Page.History -> History(model, model.unavailable, display, history, model.choices)
-                                Page.Reports -> Reports()
+                                Page.Reports -> Reports(model)
                                 Page.Settings -> Settings(model)
                             }
                         }
@@ -58,29 +58,5 @@ internal fun BookHeader(title: String, action: @Composable () -> Unit = {}) {
     ) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
         action()
-    }
-}
-
-@Composable
-private fun Reports() {
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        BookHeader("统计")
-        Column(
-            Modifier.fillMaxWidth().padding(Margin),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(48.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-                val colors = MaterialTheme.colorScheme
-                listOf(colors.primaryContainer, Mist, colors.primary, Amber).forEachIndexed { i, tint ->
-                    Box(Modifier.size(12.dp, listOf(24, 40, 56, 32)[i].dp)
-                        .background(tint, MaterialTheme.shapes.small))
-                }
-            }
-            Spacer(Modifier.height(Section))
-            Text("统计功能开发中", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(8.dp))
-            Text("分类占比和收支趋势将在这里显示。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }

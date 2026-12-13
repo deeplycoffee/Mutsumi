@@ -25,6 +25,8 @@ class MigrationTest {
 
     @Test fun encryptedV6AddsImportsAndTemplates() = reconcile(6)
 
+    @Test fun encryptedV7KeepsMonthlyBudget() = reconcile(7)
+
     private fun reconcile(version: Int) = runBlocking {
         System.loadLibrary("sqlcipher")
         val runner = InstrumentationRegistry.getInstrumentation()

@@ -1,0 +1,257 @@
+package io.github.deeplycoffee.mutsumi.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.deeplycoffee.mutsumi.BookModel
+import io.github.deeplycoffee.mutsumi.data.*
+import io.github.deeplycoffee.mutsumi.ledger.*
+import java.time.LocalDate
+import java.time.YearMonth
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.*
+
+private val palette = listOf(Peacock, Color(0xFF94B5A2), Mist, Amber, Color(0xFF849FB6), Color(0xFFC98D83))
+private typealias OpenRows = (String, List<Line>) -> Unit
+
+@Composable
+internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, open: OpenRows) {
+    val slices = report.categories
+    val sum = report.positive
+    val colors = MaterialTheme.colorScheme
+    val ink = if (colors.primary == Peacock) Peacock else Color(0xFF5DA99D)
+    val tints = listOf(ink) + palette.drop(1)
+    val total = yuan(report.expense,false)
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    fun inspect(s: Segment) = open(model.categoryName(s.key) + " · " + report.span.label(),s.rows)
+    val ring: @Composable () -> Unit = {
+        Box(Modifier.size(if (roomy()) 174.dp else 150.dp),contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize().pointerInput(slices) {
+                detectTapGestures { tap ->
+                    val delta = tap - Offset(size.width / 2f, size.height / 2f)
+                    if (delta.getDistance() < size.width * .35f || sum == 0L) open("净支出 · ${report.span.label()}",report.expenses)
+                    else {
+                        var angle = (atan2(delta.y,delta.x) * 180 / PI + 450) % 360
+                        slices.firstOrNull {
+                            angle -= 360.0 * it.amount.coerceAtLeast(0) / sum
+                            angle < 0
+                        }?.let(::inspect)
+                    }
+                }
+            }) {
+                val width = size.width * .115f
+                drawCircle(colors.surfaceContainer, size.width / 2 - width / 2, style = Stroke(width))
+                var angle = -90f
+                slices.forEachIndexed { i, part ->
+                    if (part.amount > 0) {
+                        val sweep = 360f * part.amount / sum
+                        val gap = if (part.amount == sum) 0f else min(1.5f, sweep / 4)
+                        drawArc(tints[i % tints.size], angle + gap / 2, sweep - gap, false,
+                            Offset(width / 2, width / 2), androidx.compose.ui.geometry.Size(size.width-width,size.height-width),style = Stroke(width))
+                        angle += sweep
+                    }
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("净支出", style = MaterialTheme.typography.labelMedium)
+                Text(total, style = AmountStyle.copy(fontSize = if (total.length > 8) 16.sp else 20.sp))
+            }
+        }
+    }
+    val legend: @Composable () -> Unit = {
+        Column {
+            if (slices.isEmpty()) Text("暂无支出",color = colors.onSurfaceVariant)
+            slices.take(if (expanded || numbers) slices.size else 4).forEachIndexed { i, s ->
+                Row(Modifier.fillMaxWidth().clickable { inspect(s) }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).background(tints[i % tints.size],CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                    Text(model.categoryName(s.key), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(if (numbers || s.amount <= 0) yuan(s.amount,false) else
+                        "${(s.amount * 100.0 / sum).roundToInt()}%", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (slices.size > 4 && !numbers) TextButton({ expanded = !expanded }) { Text(if (expanded) "收起" else "全部 ${slices.size} 类") }
+        }
+    }
+    if (numbers || LocalDensity.current.fontScale > 1.15f || total.length > 11) {
+        Column {
+            TextButton({ open("净支出 · ${report.span.label()}",report.expenses) }) { Text("净支出  $total  ›") }
+            legend()
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            ring()
+            Box(Modifier.weight(1f)) { legend() }
+        }
+    }
+    if (slices.any { it.amount < 0 }) Text("占比按正净额计算，净退款单列",style = MaterialTheme.typography.labelMedium)
+}
+
+@Composable
+internal fun SixMonths(points: List<MonthPoint>, numbers: Boolean, jump: (String,Role) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val income = colors.primary
+    val expense = if (income == Peacock) Color(0xFF907FAB) else Mist
+    var chosen by rememberSaveable { mutableIntStateOf(5) }
+    val point = points[chosen]
+    val large = LocalDensity.current.fontScale > 1.2f
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("近 6 个月", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text("● 收入    ",color = income,style = MaterialTheme.typography.labelMedium)
+            Text("● 净支出",color = expense,style = MaterialTheme.typography.labelMedium)
+        }
+        if (!numbers) {
+            val values = points.flatMap { listOfNotNull(it.income,it.expense) }.map { it.toDouble() } + 0.0
+            val lo = values.min()
+            val hi = values.max()
+            if (hi == lo) Text("暂无收支变化",style = MaterialTheme.typography.bodyMedium)
+            Canvas(Modifier.fillMaxWidth().height(136.dp).pointerInput(points) {
+                detectHorizontalDragGestures { change, _ ->
+                    chosen = (change.position.x * 6 / size.width).toInt().coerceIn(0,5)
+                }
+            }.pointerInput(points) {
+                detectTapGestures { chosen = (it.x * 6 / size.width).toInt().coerceIn(0,5) }
+            }) {
+                val step = size.width / 6
+                val h = size.height - 32.dp.toPx()
+                fun spot(i: Int, n: Long) = Offset(step * (i + .5f),16.dp.toPx() + h * ((hi-n)/(hi-lo).coerceAtLeast(1.0)).toFloat())
+                for (i in 0..4) {
+                    val y = 16.dp.toPx() + i * h / 4
+                    drawLine(colors.outlineVariant, Offset(0f,y),Offset(size.width,y),1f)
+                }
+                val x = step * (chosen + .5f)
+                drawLine(Amber,Offset(x,10f),Offset(x,size.height),1.dp.toPx(),pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f,8f)))
+                fun curve(tint: Color, value: (MonthPoint) -> Long?) {
+                    var last: Offset? = null
+                    points.forEachIndexed { index, p ->
+                        val pos = value(p)?.let { spot(index,it) }
+                        if (pos != null) {
+                            last?.let { drawLine(tint,it,pos,1.8.dp.toPx()) }
+                            drawCircle(tint, if (index == chosen) 5.dp.toPx() else 3.5.dp.toPx(),pos)
+                            drawCircle(colors.surface,2.dp.toPx(),pos)
+                        }
+                        last = pos
+                    }
+                }
+                curve(income) { it.income }
+                curve(expense) { it.expense }
+            }
+            Row {
+                points.forEachIndexed { i,p ->
+                    Text(p.month.takeLast(2) + "月",Modifier.weight(1f).clickable { chosen = i }.padding(vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,textAlign = TextAlign.Center,
+                        color = if (chosen == i) colors.primary else colors.onSurfaceVariant)
+                }
+            }
+        }
+        (if (numbers) points else listOf(point)).forEach { p ->
+            if (large || listOfNotNull(p.income,p.expense).any { yuan(it,false).length > 11 }) {
+                Column(Modifier.fillMaxWidth().background(colors.surfaceContainer,MaterialTheme.shapes.medium).padding(12.dp)) {
+                    Text(p.month,style = MaterialTheme.typography.labelMedium)
+                    TextButton({ jump(p.month,Role.INCOME) }, enabled = p.income != null) {
+                        Text("收入  " + (p.income?.let { yuan(it,false) + " ›" } ?: "—"))
+                    }
+                    TextButton({ jump(p.month,Role.EXPENSE) }, enabled = p.expense != null) {
+                        Text("净支出  " + (p.expense?.let { yuan(it,false) + " ›" } ?: "—"))
+                    }
+                }
+            } else Row(Modifier.fillMaxWidth().background(colors.surfaceContainer, MaterialTheme.shapes.medium)
+                .padding(horizontal = 10.dp),verticalAlignment = Alignment.CenterVertically) {
+                Text(p.month,style = MaterialTheme.typography.labelMedium)
+                listOf(Role.INCOME to p.income,Role.EXPENSE to p.expense).forEach { (role,value) ->
+                    Text(value?.let { yuan(it,false) + " ›" } ?: "—",
+                        Modifier.weight(1f).clickable(enabled = value != null) { jump(p.month,role) }.padding(vertical = 14.dp),
+                        style = MaterialTheme.typography.bodyMedium,textAlign = TextAlign.Center,
+                        color = if (role == Role.INCOME) income else colors.onSurface)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
+    val span = report.span
+    var month by rememberSaveable { mutableStateOf(YearMonth.from(if (LocalDate.now() in span) LocalDate.now() else span.start).toString()) }
+    val first = YearMonth.parse(month).atDay(1)
+    val peak = report.days.values.maxOfOrNull { it.amount }?.coerceAtLeast(1) ?: 1
+    val colors = MaterialTheme.colorScheme
+    Column {
+        Text("每日净支出", style = MaterialTheme.typography.titleLarge)
+        if (span != Span.month(first)) PeriodBar(month, { n ->
+            val target = YearMonth.parse(month).plusMonths(n)
+            if (target.atDay(1) <= span.end && target.atEndOfMonth() >= span.start) month = target.toString()
+        })
+        if (!numbers) {
+            Row { "一二三四五六日".forEach { Text(it.toString(),Modifier.weight(1f).padding(vertical = 8.dp),
+                textAlign = TextAlign.Center,style = MaterialTheme.typography.labelMedium) } }
+            val start = Span.week(first).start
+            val stop = first.plusMonths(1)
+            for (week in 0..5) {
+                if (start.plusWeeks(week.toLong()) >= stop) break
+                Row {
+                    repeat(7) { i ->
+                        val date = start.plusDays(week * 7L + i)
+                        val item = report.days[date]
+                        val n = item?.amount ?: 0
+                        val strength = sqrt(n.coerceAtLeast(0).toFloat()/peak)
+                        Box(Modifier.weight(1f).padding(2.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                            if (date >= first && date < stop && date in span) {
+                                val fill = if (n < 0) Mist else lerp(colors.surfaceContainer,colors.primary,strength)
+                                Surface({ if (item != null) open(date.toString(),item.rows) }, enabled = item != null,
+                                    modifier = Modifier.semantics { contentDescription = "$date " + if (item != null) yuan(n,false) else "无支出" },
+                                    color = fill, shape = MaterialTheme.shapes.small) {
+                                    Text(date.dayOfMonth.toString(),Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                                        textAlign = TextAlign.Center,style = MaterialTheme.typography.labelMedium,
+                                        color = if (n < 0) CoverInk else if (strength > .55f) colors.onPrimary else colors.onSurface)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Text("色深表示支出高 · 紫色为净退款 · 点日期查看",style = MaterialTheme.typography.labelMedium)
+        } else {
+            report.days.filterKeys { YearMonth.from(it).toString() == month }.forEach { (date,item) ->
+                TextButton({ open(date.toString(),item.rows) }) { Text("$date   ${yuan(item.amount,false)}  ›") }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MerchantRank(report: Breakdown, open: OpenRows) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    Column {
+        Text("商家排行",style = MaterialTheme.typography.titleLarge)
+        if (report.merchants.isEmpty()) Text("暂无记录")
+        report.merchants.take(if (all) Int.MAX_VALUE else 5).forEachIndexed { i, s ->
+            val label = s.key.ifEmpty { "商家未填写" }
+            Row(Modifier.fillMaxWidth().clickable { open(label + " · " + report.span.label(),s.rows) }
+                .padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
+                Text(if (s.key.isEmpty()) "—" else (i+1).toString().padStart(2,'0'),style = AmountStyle.copy(fontSize = 18.sp),color = MaterialTheme.colorScheme.primary)
+                Text(label,Modifier.weight(1f).padding(horizontal = 12.dp))
+                Text(yuan(s.amount,false))
+            }
+        }
+        if (report.merchants.size > 5) TextButton({ all = !all }) { Text(if (all) "收起" else "查看全部") }
+    }
+}

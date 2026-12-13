@@ -20,40 +20,23 @@ internal fun EntryPanel(model: BookModel) {
     val amount = model.amount
     val hidden = model.display.privateMode
     val error = model.error
-    val month = model.budgetMonth
-    var confirming by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
-    if (!hidden && month == null && (more || model.shared != null)) {
+    if (!hidden && (more || model.shared != null)) {
         key(model.shared) { EntryTools(model) { model.shared = null; more = false } }
     }
-    if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text("移除 $month 的预算？") },
-            text = { Text("保留所有流水，改为显示当月结余。") },
-            confirmButton = { TextButton(onClick = { confirming = false; model.save(remove = true) }) { Text("移除") } },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("取消") } }
-        )
-    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        BookHeader(if (month == null) "记一笔" else "月预算") {
-            if (!hidden && month == null) TextButton({ more = true }, enabled = !model.saving) { Text("更多补记") }
-            if (model.existingBudget != null) {
-                TextButton(onClick = { confirming = true }, enabled = !model.saving) { Text("移除预算") }
-            }
+        BookHeader("记一笔") {
+            if (!hidden) TextButton({ more = true }, enabled = !model.saving) { Text("更多补记") }
             IconButton(onClick = { model.edit(false) }, enabled = !model.saving) {
-                Icon(Icons.Outlined.Close, if (month == null) "取消记账" else "取消设置")
+                Icon(Icons.Outlined.Close, "取消记账")
             }
         }
-        if (month == null) Modes(model)
+        Modes(model)
         if (roomy()) Spacer(Modifier.weight(0.3f))
         Column(
             Modifier.padding(horizontal = Margin).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (month != null) Text("$month  ·  个人账本", color = colors.onPrimaryContainer, modifier = Modifier
-                .background(colors.primaryContainer, MaterialTheme.shapes.large)
-                .padding(horizontal = Margin, vertical = 6.dp))
             Text(
                 when {
                     hidden -> "••••"
@@ -64,25 +47,19 @@ internal fun EntryPanel(model: BookModel) {
                 style = AmountStyle.copy(fontSize = if (amount.length > 9) 22.sp else if (roomy()) 46.sp else 40.sp),
                 color = colors.primary
             )
-            val previous = model.existingBudget
-            val hint = when {
-                month == null -> "人民币  ·  本机账本"
-                previous != null -> "原预算 ${yuan(previous, hidden)}  ·  输入新预算"
-                else -> "仅适用于所选月份，单位为元"
-            }
-            if (month != null || error != null) Text(error ?: hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                color = if (error == null) colors.onSurfaceVariant else colors.error,
+            if (error != null) Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = colors.error,
                 style = MaterialTheme.typography.bodyMedium)
         }
-        if (!hidden && month == null && model.draft.note.isNotBlank()) Text(model.draft.note, Modifier.padding(horizontal = Margin), maxLines = 2)
-        if (month == null) QuickFields(model) else Spacer(Modifier.height(Section))
+        if (!hidden && model.draft.note.isNotBlank()) Text(model.draft.note, Modifier.padding(horizontal = Margin), maxLines = 2)
+        QuickFields(model)
         Spacer(Modifier.weight(1f))
         AmountPad(!model.saving, model::press)
         Button(
             onClick = { model.save() },
             enabled = !model.saving && model.rows != null && !model.unavailable,
             modifier = Modifier.padding(horizontal = Margin, vertical = if (roomy()) 12.dp else 6.dp).fillMaxWidth().heightIn(min = if (roomy()) 60.dp else 52.dp)
-        ) { Text(if (model.saving) "保存中…" else if (month == null) "保存${modes[model.draft.kind]}" else "保存预算", style = MaterialTheme.typography.bodyLarge) }
+        ) { Text(if (model.saving) "保存中…" else "保存${modes[model.draft.kind]}", style = MaterialTheme.typography.bodyLarge) }
         if (model.unavailable) Text("账本暂时无法打开，请解锁设备后重试。", Modifier.padding(Margin))
     }
 }

@@ -1,9 +1,11 @@
 package io.github.deeplycoffee.mutsumi
 
+import androidx.room.withTransaction
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.deeplycoffee.mutsumi.data.*
 import io.github.deeplycoffee.mutsumi.ledger.*
 import java.time.YearMonth
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -40,6 +42,15 @@ class MonthlyTest {
         }
         dao.put(Budget("personal", "CNY", "2026-12", 600000))
         val report = db.overview(dec).first()
+        val span = Span.month(dec.atDay(1))
+        val snapshot = db.insights(span,span.shift(Period.MONTH,-1)).first()
+        val chart = snapshot.breakdown(span)
+        assertEquals(11200L,chart.expense)
+        assertEquals(1240000L,chart.income)
+        assertEquals(6400L,chart.days.getValue(dec.atDay(12)).amount)
+        assertEquals(11200L,snapshot.trend.last().expense)
+        assertEquals(11200L,chart.categories.single().amount)
+        assertEquals(588800L,snapshot.budgets(dec.atDay(12)).single().left)
         assertEquals(11200L, report.totals.expense)
         assertEquals(1240000L, report.totals.income)
         assertEquals(1228800L, report.totals.surplus)
@@ -112,5 +123,115 @@ class MonthlyTest {
         assertEquals(300L, db.overview(dec, currency = "HKD").first().totals.expense)
         assertEquals(0L, db.overview(dec, book = "other").first().totals.expense)
         assertEquals(-800L, db.overview(dec.plusMonths(1)).first().totals.expense)
+    }
+
+    @Test fun nestedDailyAndMonthlyLimitsReconcileWithHome() = fixture { db ->
+        val friday = dec.atDay(4)
+        val saturday = friday.plusDays(1)
+        db.applyPlans(listOf(
+            Plan("",Cycle.MONTH,"2026-12-01",300000),
+            Plan("food",Cycle.MONTH,"2026-12-01",100000),
+            Plan("",Cycle.WORKDAY,"2026-12-01",8000),
+            Plan("",Cycle.WEEKEND,"2026-12-01",15000)
+        ))
+        val writer = LedgerWriter(db)
+        writer.save(Request("lunch",Kind.EXPENSE,Money.parse("60"),category = "food",date = friday))
+        val span = Span.month(friday)
+        for (summary in listOf(true,false)) {
+            val data = db.insights(span,summaryOnly = summary).first()
+            assertEquals(2000L,data.dailyLeft(friday))
+            assertEquals(15000L,data.dailyLeft(saturday))
+            assertEquals(94000L,data.budgets(friday).single { it.category == "food" }.left)
+            assertEquals(294000L,data.budgets(friday).single { it.cycle == Cycle.MONTH && it.category == "" }.left)
+        }
+        db.applyPlans(listOf(Plan("",Cycle.CALENDAR,saturday.toString(),1)))
+        assertEquals(8000L,db.insights(span).first().dailyLeft(saturday))
+        db.applyPlans(listOf(Plan("",Cycle.CALENDAR,saturday.toString(),null)))
+        assertEquals(15000L,db.insights(span).first().dailyLeft(saturday))
+        assertEquals(294000L,db.overview(dec).first().totals.remaining)
+        assertTrue(writer.void(listOf("lunch")))
+        assertEquals(0L,db.insights(span).first().breakdown(span).expense)
+        assertTrue(writer.restore(listOf("lunch")))
+        assertEquals(6000L,db.insights(span).first().breakdown(span).expense)
+    }
+
+    @Test fun fullWeekAcrossYearsWithRefundAndCategoryChanges() = fixture { db ->
+        val day = LocalDate.parse("2026-12-31")
+        val span = Span.month(day.plusDays(1))
+        val writer = LedgerWriter(db)
+        db.choices().put(Choice("game",Group.EXPENSE,"游戏"))
+        db.applyPlans(listOf(Plan("game",Cycle.REPEAT,"2026-12-28",12000)))
+        writer.save(Request("a",Kind.EXPENSE,Money.parse("90"),category = "game",date = day))
+        writer.save(Request("b",Kind.EXPENSE,Money.parse("40"),category = "game",date = day.plusDays(2)))
+        suspend fun week() = db.insights(span).first().budgets(day.plusDays(2)).single()
+        assertEquals(-1000L,week().left)
+        writer.save(Request("r",Kind.REFUND,Money.parse("15"),originalId = "a",date = day.plusDays(3)))
+        val data = db.insights(span,Span.month(day)).first()
+        assertEquals(500L,week().left)
+        assertEquals(11500L,Segment("",data.details(week())).amount)
+        assertEquals(12000L,data.budgets(day.plusDays(4)).single().left)
+        assertEquals(2500L,data.breakdown(span).expense)
+        assertEquals(9000L,data.trend[4].expense)
+        assertEquals(2500L,data.trend[5].expense)
+        assertEquals(-1500L,data.breakdown(span).days.getValue(day.plusDays(3)).amount)
+        val before = db.entries().findAll(listOf("a","b"))
+        val after = writer.recategorize(before,"food")
+        assertEquals(0L,week().used)
+        writer.replaceCategories(after,before)
+        assertEquals(11500L,week().used)
+        db.choices().put(Choice("game",Group.EXPENSE,"已归档",true))
+        assertEquals(11500L,week().used)
+        assertTrue(runCatching { db.applyPlans(listOf(Plan("game",Cycle.WEEK,"2027-01-04",0))) }.isFailure)
+    }
+
+    @Test fun weeklyOverrideStopAndZeroAreDistinctFromUnset() = fixture { db ->
+        val span = Span.month(dec.atDay(1))
+        db.applyPlans(listOf(Plan("",Cycle.MONTH,"2026-12-01",0),
+            Plan("",Cycle.REPEAT,"2026-11-30",15000), Plan("",Cycle.WEEK,"2026-12-07",0)))
+        val data = db.insights(span).first()
+        assertEquals(0L,db.overview(dec).first().totals.limit)
+        assertNull(db.overview(dec).first().totals.usedPercent)
+        assertEquals(0L,data.budgets(dec.atDay(8)).single { it.span.days == 7 }.cap)
+        assertEquals(15000L,data.budgets(dec.atDay(15)).single { it.span.days == 7 }.cap)
+        db.applyPlans(listOf(Plan("",Cycle.REPEAT,"2026-12-07",null), Plan("",Cycle.MONTH,"2026-12-01",null)))
+        val stopped = db.insights(span).first()
+        assertNull(db.overview(dec).first().totals.limit)
+        assertTrue(stopped.budgets(dec.atDay(8)).isEmpty())
+        assertEquals(15000L,stopped.budgets(dec.atDay(1)).single().cap)
+        assertTrue(runCatching { db.applyPlans(listOf(Plan("",Cycle.MONTH,"2026-12-01",30000),
+            Plan("missing",Cycle.MONTH,"2026-12-01",0))) }.isFailure)
+        assertNull(db.overview(dec).first().totals.limit)
+    }
+
+    @Test fun transferOnlyContributesFeeToReportAndDetails() = fixture { db ->
+        val day = dec.atDay(1)
+        LedgerWriter(db).save(Request("move",Kind.TRANSFER,Money.parse("500"),"cash","bank",fee = 200,date = day))
+        val span = Span.month(day)
+        val report = db.insights(span).first().breakdown(span)
+        assertEquals(200L,report.expense)
+        assertEquals("#fee",report.categories.single().key)
+        assertEquals(200L,report.expenses.single().amount)
+        assertEquals(0L,report.income)
+    }
+
+    @Test fun typicalYearAndMonthlyReportProbe() = fixture { db ->
+        val writer = LedgerWriter(db)
+        val span = Span.month(dec.atDay(1))
+        val previous = span.shift(Period.MONTH,-1)
+        db.withTransaction {
+            repeat(1200) { i ->
+                val day = dec.minusMonths((i % 12).toLong()).atDay(i % 25 + 1)
+                writer.save(Request("probe$i",Kind.EXPENSE,Money.parse("12"),category = "food",date = day))
+            }
+        }
+        val times = List(20) {
+            val start = System.nanoTime()
+            val data = db.insights(span,previous).first()
+            assertEquals(120000L,data.breakdown(span).expense)
+            assertEquals(120000L,data.breakdown(previous).expense)
+            assertEquals(6,data.trend.size)
+            (System.nanoTime()-start)/1000000
+        }.sorted()
+        android.util.Log.i("M10Probe","1200 rows · monthly data P95=${times[18]} ms")
     }
 }

@@ -186,7 +186,13 @@ class ReconcileTest {
         assertTrue(resolve(rows.last(), amount, "wechat", null, false))
         val original = entries().find(inbox().find(rows.first().id)!!.entryId!!)!!
         val edited = writer.recategorize(listOf(original), "food")
+        val span = Span.month(LocalDate.of(2026,1,1))
+        val before = insights(span).first().breakdown(span)
+        assertEquals(2800L, before.income)
         assertEquals(2, undoBatch(batch.batch))
+        val after = insights(span).first().breakdown(span)
+        assertEquals(0L, after.income)
+        assertEquals(before.expense,after.expense)
         assertEquals(5600L, entries().netExpense("CNY"))
         assertEquals(-2800L, entries().balance("wechat", "CNY"))
         assertEquals(2, queueWechat(lines, emptyMap()))
@@ -264,11 +270,15 @@ class ReconcileTest {
         val row = receive(event("已支付¥28.00"))!!
         val next = receive(event("已支付¥12.00", offset = -1000), now = row.received - 1)!!
         assertEquals(row, inbox().latestLive().first())
+        val span = Span.month(row.localTime.toLocalDate())
+        assertEquals(0L, insights(span).first().breakdown(span).expense)
         val posted = requireNotNull(quickPost(row, "food"))
+        assertEquals(2800L, insights(span).first().breakdown(span).expense)
         assertNull(quickPost(row, "ride"))
         assertEquals(-2800L, entries().balance("wechat", "CNY"))
         assertEquals(next, inbox().latestLive().first())
         assertTrue(undo(posted))
+        assertEquals(0L, insights(span).first().breakdown(span).expense)
         assertEquals(0L, entries().netExpense("CNY"))
         assertEquals(2, inbox().count().first())
     }

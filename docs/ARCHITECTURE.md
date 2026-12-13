@@ -88,3 +88,9 @@ capture/BillFile 共用表头、编码、状态与订单校验。WechatSheet 作
 ## M09.3 · 即时分类
 
 删除 ReceiptOcr、图像分享、Tesseract、字库和 JitPack 源。保留语音和文字，文件对账从设置进入。InstantDeck 复用于总览与待确认，BookModel 订阅 Room 结果，data/InstantReview 只为有效分类排序并在事务内复核，复用 resolve 和原入账路径。没有新增模块、依赖、权限或后台任务。
+
+## M10 · 报表与预算
+
+仍为 app → ledger。ledger/Spending 管理周期、净用额和时间进度。data/Insights 读取同一 Room 快照，选择生效规则，管理预算写入与复制。首页只取日分类小计，统计与预算页按需取交易和分录。data/Breakdown 为环图、日历、商家榜和明细提供同一组记录。
+
+ui/Reports 处理期间选择及明细，ReportCharts 使用 Compose Canvas 和数字表。BudgetPage 显示月、周、日使用情况，PlanEditor 复用已有选择器。移除旧快记面板中的第二套月预算编辑路径，无新依赖。

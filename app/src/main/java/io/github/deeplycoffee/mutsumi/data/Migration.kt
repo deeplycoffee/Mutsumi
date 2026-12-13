@@ -105,3 +105,11 @@ internal fun upgradeToImports(context: Context, name: String) = object : Migrati
             account TEXT NOT NULL, category TEXT, amount TEXT NOT NULL)""")
     }
 }
+
+internal fun upgradeToPlans(context: Context, name: String) = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        if (db.version == 7) snapshot(context, name, 7)
+        db.execSQL("""CREATE TABLE plan(category TEXT NOT NULL, cycle TEXT NOT NULL,
+            anchor TEXT NOT NULL, cap INTEGER, PRIMARY KEY(category,cycle,anchor))""")
+    }
+}

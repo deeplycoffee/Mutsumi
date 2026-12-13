@@ -77,8 +77,9 @@ interface Entries {
 }
 
 @Database(entities = [EntryRow::class, PostingRow::class, Budget::class, Choice::class, Candidate::class, MerchantRule::class,
-    Decision::class, EventLink::class, QuickTemplate::class], version = 7, exportSchema = true)
+    Decision::class, EventLink::class, QuickTemplate::class, Plan::class], version = 8, exportSchema = true)
 abstract class BookDatabase : RoomDatabase() {
+    abstract fun insights(): Insights
     abstract fun entries(): Entries
     abstract fun choices(): Choices
     abstract fun months(): Months
@@ -92,7 +93,7 @@ abstract class BookDatabase : RoomDatabase() {
             return Room.databaseBuilder(context.applicationContext, BookDatabase::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(secret))
                 .addMigrations(upgradeToMonthly(context, name), upgradeToQuickEntry(context, name), upgradeToHistory(context, name), upgradeToInbox(context, name),
-                    upgradeToDecisions(context, name), upgradeToImports(context, name))
+                    upgradeToDecisions(context, name), upgradeToImports(context, name), upgradeToPlans(context, name))
                 .addCallback(object : Callback() {
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = seedChoices(db)
                 })
