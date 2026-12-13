@@ -34,6 +34,9 @@ interface Months {
     """ + SCOPE)
     suspend fun totals(book: String, currency: String, month: String, start: String, end: String): MonthlyTotals
 
+    @Query("SELECT COUNT(*) FROM entry e " + SCOPE)
+    suspend fun countValid(book: String, currency: String, start: String, end: String): Long
+
     @Query("SELECT e.* FROM entry e " + SCOPE + """
         AND (:role IS NULL OR EXISTS (
             SELECT 1 FROM posting p WHERE p.entryId=e.id AND p.role=:role
@@ -58,3 +61,26 @@ fun BookDatabase.overview(
         }
     }
 }
+
+internal data class AlbumMonth(val month: YearMonth, val totals: MonthlyTotals, val count: Long)
+
+internal class Album(val months: List<AlbumMonth>) {
+    val expense = months.fold(0L) { sum, page -> Math.addExact(sum, page.totals.expense) }
+    val income = months.fold(0L) { sum, page -> Math.addExact(sum, page.totals.income) }
+    val count = months.sumOf { it.count }
+}
+
+// A year consists of the twelve periods starting in that year, including December's tail.
+internal fun BookDatabase.album(year: Int, scope: BookScope, calendar: BillingCalendar) =
+    invalidationTracker.createFlow("entry", "posting", "budget").map {
+        withTransaction {
+            Album((1..12).map { index ->
+                val month = YearMonth.of(year, index)
+                val start = calendar.start(month).toString()
+                val end = calendar.start(month.plusMonths(1)).toString()
+                val dao = months()
+                AlbumMonth(month, dao.totals(scope.book, scope.currency, month.toString(), start, end),
+                    dao.countValid(scope.book, scope.currency, start, end))
+            })
+        }
+    }

@@ -142,6 +142,8 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                         }
                     }
                 }
+                Text("任选一项开始。同一笔消费可以对照多项限额，总支出只算一次。",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val active = remember(plans,day,calendar) { plans.forDay(day,calendar) }
                 val categories = limits.filter { it.cycle == Cycle.MONTH && it.category.isNotEmpty() }
                 BudgetOption("01", "按分类", if (categories.isEmpty()) "例如，餐饮每月 ${model.selection.symbol}1,000" else "添加一个分类") { adding = Cycle.MONTH }
@@ -290,7 +292,7 @@ private fun BudgetIntro(setTotal: () -> Unit) {
 @Composable
 private fun BudgetOption(index: String, title: String, hint: String, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().background(colors.surface, MaterialTheme.shapes.large).clickable(onClick = open).padding(14.dp),
+    Row(Modifier.fillMaxWidth().background(colors.surfaceContainer, MaterialTheme.shapes.large).clickable(onClick = open).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(index, color = colors.primary, style = AmountStyle.copy(fontSize = 19.sp))
         Column(Modifier.weight(1f)) {

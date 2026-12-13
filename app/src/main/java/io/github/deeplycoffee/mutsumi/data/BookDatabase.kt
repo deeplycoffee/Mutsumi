@@ -116,6 +116,13 @@ abstract class BookDatabase : RoomDatabase() {
                     upgradeToDecisions(context, name), upgradeToImports(context, name), upgradeToPlans(context, name), upgradeToBooks(context, name), upgradeToExchange(context, name),
                     upgradeToRecurring(context, name))
                 .addCallback(object : Callback() {
+                    override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        // Reuse decrypted pages across the six-month trend and monthly detail queries.
+                        // SQLite allocates on demand. Keep the low-RAM device limit smaller.
+                        val lowRam = context.getSystemService(android.app.ActivityManager::class.java).isLowRamDevice
+                        db.execSQL(if (lowRam) "PRAGMA cache_size=-8192" else "PRAGMA cache_size=-28672")
+                    }
+
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         seedChoices(db)
                         seedBooks(db)

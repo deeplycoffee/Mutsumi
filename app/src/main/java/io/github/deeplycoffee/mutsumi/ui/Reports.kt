@@ -94,6 +94,13 @@ internal fun Reports(model: BookModel) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("隐私模式已隐藏报表") }
         return
     }
+    var album by rememberSaveable { mutableStateOf(false) }
+    if (album) {
+        AlbumPage(model, if (period == Period.MONTH) calendar.monthOf(span.start).year else span.start.year,
+            back = { album = false },
+            open = { show(calendar.span(it), Period.MONTH); album = false })
+        return
+    }
     val scroll = key(span) { rememberScrollState() }
     if (planning) {
         androidx.activity.compose.BackHandler { planning = false }
@@ -104,6 +111,7 @@ internal fun Reports(model: BookModel) {
     var custom by remember { mutableStateOf(false) }
     Column {
         BookHeader("统计",model.scopeLabel) {
+            TextButton({ album = true }) { Text("画册") }
             TextButton({ numbers = !numbers }) { Text(if (numbers) "图表" else "数字表") }
             FilledTonalButton({ planning = true }) { Text("预算") }
         }
@@ -139,8 +147,12 @@ internal fun Reports(model: BookModel) {
             }
         }
         WithInsights(model, span, previous) { data ->
-            val report = remember(data) { data.breakdown(span) }
-            val prior = remember(data) { data.breakdown(previous) }
+            val results by produceState<Pair<Breakdown,Breakdown>?>(null,data,span,previous) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    data.breakdown(span) to data.breakdown(previous)
+                }
+            }
+            val (report,prior) = results ?: return@WithInsights
             var detail by remember(data) { mutableStateOf<Pair<String, List<Line>>?>(null) }
             var trend by remember { mutableStateOf<Pair<String,Role>?>(null) }
             val open: (String, List<Line>) -> Unit = { title, rows -> detail = title to rows }

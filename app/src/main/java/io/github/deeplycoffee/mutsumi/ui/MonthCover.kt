@@ -35,8 +35,9 @@ internal fun MonthCover(
         if (target.year in 1..9998) change(target)
     }
     val shade = LocalDensity.current.fontScale > 1.25f || expense.length > 9 || income.length > 10
-    Cover(display.artwork && display.company > 0) {
-        if (shade && display.artwork) {
+    val art = currentArt(display,month.monthValue)
+    Cover(art != null, imageId = art ?: R.drawable.rain, motion = display.motion) {
+        if (shade && art != null) {
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
                 listOf(sceneInk.copy(alpha = .65f), sceneInk.copy(alpha = .4f)))))
         }
@@ -71,6 +72,11 @@ internal fun MonthCover(
                 IconButton(onClick = { shift(1) }, modifier = Modifier.semantics { contentDescription = "下个月" }) {
                     Text("›", color = Color.White, fontSize = 24.sp)
                 }
+            }
+            if (display.cover == 6) {
+                Text("净支出  $expense   ·   收入  $income",color = Color.White,
+                    modifier = Modifier.clickable { open(Detail.All) }.heightIn(min = 48.dp))
+                return@Cover
             }
             if (range != null) Text(range, Modifier.padding(bottom = 6.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
             Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }) {

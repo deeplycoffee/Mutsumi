@@ -5,6 +5,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,24 +33,42 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
     val update = model::changeDisplay
     Column(Modifier.verticalScroll(rememberScrollState())) {
         SubHeader("设置","主题与陪伴",back)
-        Cover(d.artwork && d.company > 0,compact = true) {
+        val now = java.time.LocalDateTime.now()
+        val art = d.artId(now.monthValue,now)
+        Cover(art != null,compact = true,imageId = art ?: R.drawable.rain) {
             Text(d.style,Modifier.padding(Margin),color = androidx.compose.ui.graphics.Color.White,
                 style = MaterialTheme.typography.headlineMedium)
         }
         Column(Modifier.padding(horizontal = Margin, vertical = 12.dp)) {
-            listOf("若葉·日常","雨音","Mortis·舞台").forEach { name ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { update(d.copy(style = name)) },
-                    verticalAlignment = Alignment.CenterVertically) {
+            if (d.artwork && d.company > 0) CoverPicker(d,update)
+            Text("配色",style = MaterialTheme.typography.titleMedium)
+            val shortLabels = LocalDensity.current.fontScale > 1.2f
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("若葉·日常","雨音","Mortis·舞台").forEach { name ->
                     CompositionLocalProvider(LocalStyle provides name) {
-                        Box(Modifier.size(26.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(sceneAccent,sceneInk)),MaterialTheme.shapes.small))
+                        val selected = d.style == name
+                        val shape = MaterialTheme.shapes.medium
+                        Column(Modifier.weight(1f).background(if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainer,shape)
+                            .selectable(selected, role = Role.RadioButton) { update(d.copy(style = name)) }.padding(vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(44.dp,10.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(sceneAccent,sceneInk)),MaterialTheme.shapes.large))
+                            Text(if (shortLabels) name.substringAfter('·') else name,
+                                Modifier.padding(top = 6.dp),style = MaterialTheme.typography.labelMedium)
+                        }
                     }
-                    Text(name,Modifier.weight(1f).padding(start = 12.dp))
-                    RadioButton(d.style == name,{ update(d.copy(style = name)) })
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
-            Text("小睦的陪伴",style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("小睦的陪伴",Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
+                if (d.company > 0 && d.chibi) Chibi(when (d.company) {
+                    1 -> R.drawable.eyes_watch
+                    2 -> R.drawable.eyes_wink
+                    else -> R.drawable.eyes_joy
+                },Modifier.size(68.dp,38.dp),d.style == "Mortis·舞台" || d.cover == 7)
+            }
             Row {
                 listOf("关闭","克制","适中","丰富").forEachIndexed { index, label ->
                     TextButton({ update(d.copy(company = index)) },Modifier.weight(1f),
@@ -83,7 +105,10 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
 }
 
 internal fun greeting(d: Display, now: LocalDateTime, expense: Long?, remaining: Long?, saved: Boolean): String {
-    val hello = when (now.hour) {
+    val mortis = d.style == "Mortis·舞台" || d.cover == 7
+    val hello = if (mortis) {
+        if (now.hour in 6..17) "今天的开场，交给我吧。" else "嘘，夜场才刚开始。"
+    } else when (now.hour) {
         in 5..10 -> "早。今天也慢慢来。"
         in 11..13 -> "中午好。休息一会儿吧。"
         in 14..17 -> "下午好。要听首歌吗？"
@@ -91,7 +116,7 @@ internal fun greeting(d: Display, now: LocalDateTime, expense: Long?, remaining:
         else -> "夜深了。早点休息吧。"
     }
     if (d.privateMode) return hello
-    if (saved && d.company == 3) return "嗯，刚才那笔记好了。"
+    if (saved && d.company == 3) return if (mortis) "记好了。漂亮的收尾！" else "嗯，刚才那笔记好了。"
     if (expense != null && expense < 0) return "今天的退款比支出多。"
     if (remaining != null && remaining < 0) return "本期已超预算。一起看看吧。"
     if (remaining == 0L) return "本期预算刚好用完了。"
@@ -106,6 +131,15 @@ internal fun greeting(d: Display, now: LocalDateTime, expense: Long?, remaining:
     }
     if (expense != null && expense > 0 && remaining != null) return "今天有支出，本期还有余量。"
     return hello
+}
+
+@Composable
+internal fun Chibi(face: Int, modifier: Modifier, beret: Boolean = LocalStyle.current == "Mortis·舞台") {
+    Box(modifier) {
+        Image(painterResource(R.drawable.peek), null, Modifier.matchParentSize())
+        if (beret) Image(painterResource(R.drawable.beret),null,Modifier.matchParentSize())
+        Image(painterResource(face), null, Modifier.matchParentSize())
+    }
 }
 
 @Composable
@@ -134,7 +168,8 @@ internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (d.chibi) {
             val pose = remember { Animatable(0f) }
-            var played by remember(message) { mutableStateOf(false) }
+            var reaction by remember { mutableIntStateOf(0) }
+            var played by remember(message,reaction) { mutableStateOf(false) }
             val tilt = when {
                 (totals?.second ?: 1) <= 0 -> -6f
                 (totals?.first ?: 0) < 0 -> 5f
@@ -142,18 +177,27 @@ internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
                 else -> -3f
             }
             if (visible && d.motion && !played && !scroll.isScrollInProgress && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                LaunchedEffect(message,lifecycle) {
+                LaunchedEffect(message,lifecycle,reaction) {
                     lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         pose.snapTo(1f)
                         try { pose.animateTo(0f,tween(520)) } finally { played = true }
                     }
                 }
             }
-            Image(painterResource(R.drawable.peek),null,Modifier.size(82.dp,48.dp).graphicsLayer {
+            val face = when {
+                reaction == 1 -> R.drawable.eyes_wink
+                reaction == 2 || saved && !d.privateMode -> R.drawable.eyes_joy
+                reaction == 3 || now.hour !in 6..21 -> R.drawable.eyes_sleep
+                now.hour < 11 -> R.drawable.eyes_wink
+                else -> R.drawable.eyes_watch
+            }
+            Chibi(face,Modifier.size(86.dp,48.dp).clickable(onClickLabel = "换个表情") {
+                reaction = (reaction + 1) % 4
+            }.graphicsLayer {
                 val amount = if (d.motion && !played && !scroll.isScrollInProgress) pose.value else 0f
                 rotationZ = tilt * amount
-                translationY = 5.dp.toPx() * amount
-            })
+                translationY = 5.dp.toPx() * amount - 6.dp.toPx() * kotlin.math.sin(amount * Math.PI).toFloat()
+            },d.style == "Mortis·舞台" || d.cover == 7)
         }
         if (d.dialogue) Text(message,Modifier.padding(start = 10.dp),style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

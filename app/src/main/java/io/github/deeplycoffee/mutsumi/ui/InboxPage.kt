@@ -1,7 +1,6 @@
 package io.github.deeplycoffee.mutsumi.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import io.github.deeplycoffee.mutsumi.capture.Source
 import io.github.deeplycoffee.mutsumi.capture.suggest
@@ -31,7 +30,7 @@ internal fun stamp(time: Long, zone: String = ZoneId.systemDefault().id) =
 
 @Composable
 internal fun Peek() {
-    Image(painterResource(R.drawable.peek), null, Modifier.fillMaxWidth().padding(top = 8.dp).height(62.dp))
+    Chibi(R.drawable.eyes_watch, Modifier.fillMaxWidth().padding(top = 8.dp).height(62.dp))
 }
 
 @Composable
@@ -55,7 +54,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
             SubHeader(parent, if (pending) "待确认" else "识别记录", back) {
                 TextButton({ pending = !pending; limit = 30; filter = 0 }) { Text(if (pending) "识别记录" else "待确认") }
             }
-            if (pending) Row {
+            if (pending) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf("全部", "疑似重复", "待补全", "退款").forEachIndexed { i, name ->
                     val colors = MaterialTheme.colorScheme
                     TextButton({ filter = i; limit = 30 }, Modifier.weight(if (i == 1) 1.4f else 1f),
@@ -68,7 +67,20 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
             if (front == null && model.display.company >= 2 && model.display.chibi && rows.isNotEmpty()) Peek()
             if (!pending) SectionLabel("近 30 天及全部待确认")
             message?.let { Text(it) }
-            if (records != null && rows.isEmpty()) Text(if (filter != 0) "没有符合条件的提醒" else if (pending) "已全部核对" else "暂无识别记录", Modifier.padding(Margin))
+            if (records != null && rows.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(top = 56.dp),horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (model.display.company > 0 && model.display.chibi) {
+                        Chibi(if (filter == 0 && pending) R.drawable.eyes_joy else R.drawable.eyes_watch,
+                            Modifier.size(108.dp,60.dp))
+                    }
+                    Text(if (filter != 0) "没有符合条件的提醒" else if (pending) "已全部核对" else "暂无识别记录",
+                        Modifier.padding(top = 12.dp),style = MaterialTheme.typography.titleMedium)
+                    if (filter != 0) TextButton({ filter = 0 }) { Text("查看全部") }
+                    else if (pending && !hidden && model.display.dialogue && model.display.company > 0)
+                        Text("嗯，今天可以歇一会儿了。",Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         items(rows.take(limit).filterNot { it.id == front?.id }, key = { it.id }) { row ->
             val kind = if (row.refund) "退款" else if (row.income) "收入" else "支出"

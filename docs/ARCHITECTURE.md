@@ -126,3 +126,9 @@ data/Recurring.kt 管理日期、作用域和事务。BillJob 使用 Android Job
 ## M13 · 外观和桌面
 
 app 内 Theme 提供配色，Companion 渲染外观子页和流水问候。BookModel 按可见生命周期订阅现有月度汇总。BookWidget 使用系统 RemoteViews 和显式 PendingIntent，经 MainActivity 进入现有快记或核对流程。组件挂载时才监听 Room 变更，偏好变化也触发刷新，串行发布避免旧结果覆盖。未增加模块、网络权限、后台常驻服务或依赖。
+
+## M14 · 画册
+
+app/data/Months 在同一 Room 快照内读取 12 个月，BookModel 提供当前范围的数据流。ui/CoverArt 负责随时间选图和两张解码缓存，AlbumPage 负责翻页、预览和系统创建文件入口，AlbumPrint 将可公开字段排成单张图片。翻页仅预取相邻页，后台线程排版，不预先保存整套位图。没有新依赖或网络权限。
+
+M15 报表分类计算移到后台。PerformanceTest 位于 app 的 androidTest 源集，仅显式启用，常规运行不造大库。未新增模块或依赖。

@@ -31,9 +31,9 @@ internal fun EntryPanel(model: BookModel) {
                 Icon(Icons.Outlined.Close, "取消记账")
             }
         }
-        if (!model.selection.personalCny && !hidden) Text("${model.bookName} · ${model.selection.currency}", Modifier.padding(horizontal = Margin))
+        if (!roomy() && !model.selection.personalCny && !hidden) Text("${model.bookName} · ${model.selection.currency}", Modifier.padding(horizontal = Margin))
         Modes(model)
-        if (roomy()) Spacer(Modifier.weight(0.3f))
+        if (roomy()) Spacer(Modifier.height(14.dp))
         Column(
             Modifier.padding(horizontal = Margin).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -54,7 +54,21 @@ internal fun EntryPanel(model: BookModel) {
         }
         if (!hidden && model.draft.note.isNotBlank()) Text(model.draft.note, Modifier.padding(horizontal = Margin), maxLines = 2)
         QuickFields(model)
+        if (roomy() && model.display.company >= 2 && model.display.chibi && !hidden) {
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp),contentAlignment = Alignment.Center) {
+                Chibi(if (amount.isBlank()) io.github.deeplycoffee.mutsumi.R.drawable.eyes_watch
+                    else io.github.deeplycoffee.mutsumi.R.drawable.eyes_wink,Modifier.size(90.dp,50.dp))
+            }
+        }
         Spacer(Modifier.weight(1f))
+        if (roomy() && !hidden) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = Margin,vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(model.bookName + "  ·  " + model.selection.currency,Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
+                HorizontalDivider(Modifier.weight(1.6f))
+            }
+        }
         AmountPad(!model.saving, model::press)
         Button(
             onClick = { model.save() },

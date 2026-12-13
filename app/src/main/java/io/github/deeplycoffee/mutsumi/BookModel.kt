@@ -40,7 +40,8 @@ data class Display(
     val touch: Boolean = true,
     val hideWidget: Boolean = true,
     val weather: String = "",
-    val city: String = ""
+    val city: String = "",
+    val cover: Int = 0
 )
 
 class BookModel(application: Application) : AndroidViewModel(application) {
@@ -117,7 +118,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             preferences.getBoolean("chibi",true), preferences.getBoolean("motion",true),
             preferences.getBoolean("dialogue",true), preferences.getBoolean("touch",true),
             preferences.getBoolean("hideWidget",true),
-            preferences.getString("weather",null).orEmpty(), preferences.getString("city",null).orEmpty()
+            preferences.getString("weather",null).orEmpty(), preferences.getString("city",null).orEmpty(),
+            preferences.getInt("cover",0).coerceIn(0,7)
         )
     )
         private set
@@ -129,6 +131,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             putBoolean("chibi",next.chibi).putBoolean("motion",next.motion)
             putBoolean("dialogue",next.dialogue).putBoolean("touch",next.touch)
             putBoolean("hideWidget",next.hideWidget)
+            putInt("cover",next.cover)
             putString("weather",next.weather).putString("city",next.city)
             putBoolean("private", next.privateMode)
             putBoolean("artwork", next.artwork)
@@ -352,6 +355,10 @@ class BookModel(application: Application) : AndroidViewModel(application) {
                 today.expense to period.remaining
             })
         }
+    }.flowOn(Dispatchers.IO)
+
+    internal fun album(year: Int) = flow {
+        emitAll(app.database.album(year, selection, calendar))
     }.flowOn(Dispatchers.IO)
 
     fun report(month: YearMonth, role: String?, count: Int) = flow {

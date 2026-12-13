@@ -31,9 +31,15 @@ internal fun MenuLine(label: String, value: String, icon: Int, open: () -> Unit)
         verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(icon), null, tint = colors.primary)
         Spacer(Modifier.width(12.dp))
-        Text(label, Modifier.weight(1f))
-        Text(value, Modifier.background(colors.primaryContainer, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f || value.length > 8) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(label)
+                Text(value, style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
+            }
+        } else {
+            Text(label,Modifier.weight(1f))
+            Text(value,style = MaterialTheme.typography.bodyMedium,color = colors.primary)
+        }
         Text("  ›", color = colors.primary)
     }
 }

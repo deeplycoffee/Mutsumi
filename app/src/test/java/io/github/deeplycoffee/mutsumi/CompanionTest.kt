@@ -1,6 +1,7 @@
 package io.github.deeplycoffee.mutsumi
 
 import io.github.deeplycoffee.mutsumi.ui.greeting
+import io.github.deeplycoffee.mutsumi.ui.artId
 import java.time.LocalDateTime
 import org.junit.Assert.*
 import org.junit.Test
@@ -8,6 +9,17 @@ import org.junit.Test
 class CompanionTest {
     private val morning = LocalDateTime.parse("2026-12-13T08:00")
     private val display = Display(company = 3,city = "杭州",weather = "2026-12-13|雨")
+
+    @Test fun automaticAndExplicitCoversRespectVisibility() {
+        assertEquals(R.drawable.dawn,display.artId(12,morning))
+        assertEquals(R.drawable.dusk,display.artId(12,morning.plusHours(11)))
+        assertEquals(R.drawable.winter,display.artId(2,morning))
+        assertEquals(R.drawable.mortis,display.copy(style = "Mortis·舞台").artId(12,morning))
+        assertEquals(R.drawable.summer,display.copy(cover = 4).artId(1,morning))
+        assertNull(display.copy(company = 0,cover = 7).artId(12,morning))
+        assertNull(display.copy(cover = 6).artId(12,morning))
+        assertNull(display.copy(artwork = false).artId(12,morning))
+    }
 
     @Test fun privacyWinsOverWeatherBalanceAndSave() {
         val hidden = display.copy(privateMode = true)

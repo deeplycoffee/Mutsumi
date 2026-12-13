@@ -1,6 +1,8 @@
 package io.github.deeplycoffee.mutsumi
 
 import androidx.room.withTransaction
+import io.github.deeplycoffee.mutsumi.ui.print
+import io.github.deeplycoffee.mutsumi.ui.render
 import io.github.deeplycoffee.mutsumi.capture.Payment
 import io.github.deeplycoffee.mutsumi.capture.Source
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,6 +35,33 @@ class MonthlyTest {
 
     private fun writer(db: BookDatabase, date: String) = LedgerWriter(db) {
         ZonedDateTime.parse("${date}T12:00:00+08:00[Asia/Hong_Kong]")
+    }
+
+    @Test fun albumMatchesEachPeriodAndRedactsBeforeRendering() = fixture { db ->
+        val writer = writer(db,"2026-12-31")
+        val calendar = BillingCalendar(15)
+        writer.save(Request("before",Kind.EXPENSE,Money.parse("90"),date = LocalDate.parse("2026-01-14")))
+        writer.save(Request("meal",Kind.EXPENSE,Money.parse("28"),date = dec.atDay(14)))
+        writer.save(Request("refund",Kind.REFUND,Money.parse("8"),originalId = "meal",date = dec.atDay(15)))
+        writer.save(Request("salary",Kind.INCOME,Money.parse("1234"),date = LocalDate.parse("2027-01-14")))
+        writer.save(Request("void",Kind.EXPENSE,Money.parse("4"),date = dec.atDay(22)))
+        assertTrue(writer.void(listOf("void")))
+        val book = db.album(2026,BookScope(),calendar).first()
+        assertEquals(3L,book.count)
+        assertEquals(2000L,book.expense)
+        assertEquals(123400L,book.income)
+        assertEquals(0L,book.months.first().count)
+        assertEquals(-800L,book.months.last().totals.expense)
+        book.months.forEach {
+            assertEquals(db.overview(it.month,calendar = calendar).first().totals,it.totals)
+        }
+        val masked = book.print(0,-1,android.graphics.Color.BLACK,"CNY","2026",true)
+        assertEquals("••••",masked.income)
+        assertEquals("—",masked.amounts.first())
+        assertEquals("••••",masked.amounts.last())
+        assertEquals(900,masked.render(context.resources).width)
+        assertEquals("••••",book.print(12,null,0,"CNY","2026",true).surplus)
+        assertEquals(0L,db.album(2026,BookScope(currency = "HKD"),calendar).first().count)
     }
 
     private val rent = Recurring("rent","personal","CNY","公寓",20000,"bank","daily",false,

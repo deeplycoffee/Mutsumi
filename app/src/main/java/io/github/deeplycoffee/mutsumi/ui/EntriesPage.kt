@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -25,7 +24,8 @@ import io.github.deeplycoffee.mutsumi.ledger.Money
 import java.time.*
 import java.time.format.DateTimeFormatter
 @Composable
-internal fun Cover(artwork: Boolean, compact: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+internal fun Cover(artwork: Boolean, compact: Boolean = false,
+                   imageId: Int = R.drawable.rain, motion: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val height = with(LocalDensity.current) {
         val cap = maxOf(150.dp, window.width.toDp() * 0.76f)
@@ -40,8 +40,7 @@ internal fun Cover(artwork: Boolean, compact: Boolean = false, content: @Composa
         contentAlignment = Alignment.CenterStart
     ) {
         if (artwork) {
-            Image(painterResource(R.drawable.rain), null, Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd)
+            CoverPainting(imageId,motion,Modifier.matchParentSize())
             if (LocalStyle.current != "若葉·日常") Box(Modifier.matchParentSize().background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(sceneInk.copy(alpha=.88f),sceneAccent.copy(alpha=.18f)))))
         }

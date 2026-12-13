@@ -103,20 +103,42 @@ internal fun Settings(model: BookModel) {
     }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         BookHeader("设置") { TextButton({ automation = true }) { Text("权限管理") } }
-        if (display.artwork && display.company > 0) {
-            Cover(true, compact = true) {
+        val art = currentArt(display,java.time.LocalDate.now().monthValue)
+        if (art != null) {
+            Cover(true,compact = true,imageId = art) {
                 Column(Modifier.padding(Margin)) {
                     Text("小睦账本", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                    Spacer(Modifier.height(10.dp))
-                    Box(Modifier.size(42.dp, 2.dp).background(Amber))
-                    Spacer(Modifier.height(Section))
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.size(34.dp, 2.dp).background(Amber))
+                    Spacer(Modifier.height(12.dp))
                     Text("本机加密存储", color = Color.White, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-        } else BookHeader("小睦账本") { Text("本机加密存储", style = MaterialTheme.typography.labelMedium) }
-        Column(Modifier.padding(Margin)) {
+        }
+        Column(Modifier.padding(horizontal = Margin,vertical = 10.dp)) {
+            MenuLine("主题与陪伴", display.style, io.github.deeplycoffee.mutsumi.R.drawable.ic_style) { appearance = true }
             Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            SettingsTitle("记账与核对")
+            MenuLine("自动记账", "权限与来源",
+                io.github.deeplycoffee.mutsumi.R.drawable.ic_capture) { automation = true }
+            HorizontalDivider()
+            if (model.selection.personalCny) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton({ inbox = true }, Modifier.weight(1f)) { Text("待确认") }
+                    OutlinedButton({ inbox = false }, Modifier.weight(1f)) { Text("识别记录") }
+                }
+                BillImport(model)
+            } else {
+                TextButton({ model.selectBook(io.github.deeplycoffee.mutsumi.data.BookScope()) }) {
+                    Text("返回个人 CNY 查看待确认与文件对账")
+                }
+            }
+            SettingsTitle("我的账本")
+            MenuLine("账户与分类", "管理", io.github.deeplycoffee.mutsumi.R.drawable.ic_wallet) { manage = true }
+            if (!display.privateMode) MenuLine("账本与币种", model.selection.currency,
+                io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) { picking = true }
+            MenuLine("发薪日与账期", "每月 ${model.calendar.payday} 日", io.github.deeplycoffee.mutsumi.R.drawable.ic_payday) { payday = true }
+            SettingsTitle("隐私与安全")
             Option("应用锁", "使用手机锁屏密码验证；离开应用后自动锁定", model.appLockEnabled) { enabled ->
                 if (!enabled) {
                     model.changeAppLock(false)
@@ -149,42 +171,21 @@ internal fun Settings(model: BookModel) {
                     }
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            MenuLine("自动记账", "权限与来源",
-                io.github.deeplycoffee.mutsumi.R.drawable.ic_capture) { automation = true }
-            HorizontalDivider()
-            MenuLine("账户与分类", "管理", io.github.deeplycoffee.mutsumi.R.drawable.ic_wallet) { manage = true }
-            if (model.selection.personalCny) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton({ inbox = true }, Modifier.weight(1f)) { Text("待确认") }
-                    OutlinedButton({ inbox = false }, Modifier.weight(1f)) { Text("识别记录") }
-                }
-                BillImport(model)
-            } else {
-                TextButton({ model.selectBook(io.github.deeplycoffee.mutsumi.data.BookScope()) }) {
-                    Text("返回个人 CNY 查看待确认与文件对账")
-                }
-            }
-            MenuLine("主题与陪伴", display.style, io.github.deeplycoffee.mutsumi.R.drawable.ic_style) { appearance = true }
             Option("桌面隐藏金额", "隐私模式或应用锁开启时始终隐藏", display.hideWidget) {
                 update(display.copy(hideWidget = it))
             }
+            SettingsTitle("本机数据")
             MenuLine("导出流水 CSV", "明文 · 有效流水", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
                 csv.launch("小睦账本-流水.csv")
             }
             MenuLine("创建加密备份", "备份密码独立于设备", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
                 passwordAction = "backup"
             }
-            MenuLine("验证备份文件", "检查密码与文件完整性", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
+            MenuLine("验证与恢复备份", "先预览，再确认", io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) {
                 passwordAction = "restore"
             }
             if (exportState.isNotEmpty()) Text(exportState,style = MaterialTheme.typography.bodyMedium)
-            if (!display.privateMode) MenuLine("账本与币种", model.selection.currency,
-                io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) { picking = true }
-            MenuLine("发薪日与账期", "每月 ${model.calendar.payday} 日", io.github.deeplycoffee.mutsumi.R.drawable.ic_payday) { payday = true }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Text("外观", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(12.dp))
+            SettingsTitle("显示模式")
             Row(Modifier.fillMaxWidth().selectableGroup().clip(CircleShape).background(colors.primaryContainer)) {
                 listOf(null to "系统", false to "浅色", true to "深色").forEach { (dark, label) ->
                     val active = display.dark == dark
@@ -198,9 +199,7 @@ internal fun Settings(model: BookModel) {
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-
-
+            Spacer(Modifier.height(Section))
         }
     }
     passwordAction?.let { action ->
@@ -257,5 +256,14 @@ internal fun Option(title: String, hint: String, checked: Boolean, change: (Bool
             Text(hint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun SettingsTitle(label: String) {
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp,bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label,style = MaterialTheme.typography.titleMedium,color = MaterialTheme.colorScheme.primary)
+        HorizontalDivider(Modifier.weight(1f).padding(start = 14.dp))
     }
 }

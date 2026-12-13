@@ -398,8 +398,8 @@ private fun MonthCalendar(span: Span, totals: Map<String, DayTotal>, selected: S
                             else -> Color.Transparent
                         }
                         val ink = if (selected == key) colors.onPrimary else colors.primary
-                        Column(Modifier.weight(1f).heightIn(min = 48.dp).padding(2.dp).background(fill, RoundedCornerShape(12.dp))
-                            .clickable { onSelect(date) }.semantics { contentDescription = date.toString() },
+                        Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onSelect(date) }
+                            .padding(2.dp).background(fill, RoundedCornerShape(12.dp)).semantics { contentDescription = date.toString() },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             Text(if (date.dayOfMonth == 1 && date != span.start) "${date.monthValue}/1" else date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium,
                                 color = if (selected == key || date == today) ink else colors.onSurface)
