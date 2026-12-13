@@ -56,11 +56,14 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         val db = withContext(Dispatchers.IO) { app.database }
         emitAll(db.inbox().query())
     }
-    suspend fun queueFile(payments: List<io.github.deeplycoffee.mutsumi.capture.Payment>) =
-        withContext(Dispatchers.IO) {
-            val db = app.database
-            db.withTransaction { payments.count { db.receive(it) != null } }
-        }
+    val recentShops = observeInbox { recentShops(System.currentTimeMillis() - RETENTION) }
+
+    suspend fun previewWechat(input: java.io.InputStream) = withContext(Dispatchers.IO) {
+        app.database.previewWechat(io.github.deeplycoffee.mutsumi.capture.WechatSheet.read(input))
+    }
+
+    suspend fun queueFile(lines: List<ImportLine>, overrides: Map<String, String?>) =
+        withContext(Dispatchers.IO) { app.database.queueWechat(lines, overrides) }
 
     val pending = observeInbox { count() }
     val rules = observeInbox { rules() }
@@ -93,9 +96,9 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     suspend fun clearRecords() = withContext(Dispatchers.IO) { app.database.inbox().clear(Long.MAX_VALUE) }
     suspend fun removeRule(rule: MerchantRule) = withContext(Dispatchers.IO) { app.database.inbox().remove(rule) }
     suspend fun resolve(row: Candidate, money: Money?, account: String, category: String?, remember: Boolean,
-        originalId: String?, compared: List<String>, paired: Candidate? = null): Boolean {
+        originalId: String?, compared: List<String>, paired: Candidate? = null, enteredShop: String? = null): Boolean {
         val db = withContext(Dispatchers.IO) { app.database }
-        val changed = db.resolve(row, money, account, category, remember, originalId, compared, paired)
+        val changed = db.resolve(row, money, account, category, remember, originalId, compared, paired, enteredShop)
         if (changed) {
             reminder.dismiss(row.id)
             if (money != null && paired != null) reminder.dismiss(paired.id)

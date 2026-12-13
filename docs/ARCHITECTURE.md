@@ -72,3 +72,7 @@ Formats.kt 负责合成模板和本地分类建议，WechatSheet.kt 以平台 ZI
 ## M08.2 · 支付窗口
 
 沿用 ReceiptService 和现有授权，不增加模块和依赖。声明微信与支付宝两个应用，读取前逐来源检查开关。优先核对活动窗口 ID 与包名，浮窗抢焦点时从交互窗口按事件 ID 和应用类型定位并再次核对包名。缺窗口或版式尚未就绪时最多两次短延迟复核，新的事件取消旧任务。检测进度只保留内存中的阶段，不记录节点树或截图。
+
+## M09.1 · 金额核验与微信预览
+
+沿用 app → ledger。WechatSheet 解析文件，data/WechatReview.kt 负责数据库快照比对、分类汇总与事务排队，BookModel 在 IO 调度器执行。InboxPage 与 WechatFile 共用 ExpensePicker 和既有分类写入方法。权限入口复用 Automation，避免维护两套授权逻辑。未引入新依赖或权限。

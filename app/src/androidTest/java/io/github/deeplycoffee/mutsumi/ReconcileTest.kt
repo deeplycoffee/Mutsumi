@@ -134,4 +134,42 @@ class ReconcileTest {
         assertTrue(undo(inbox().find(row.id)!!))
         assertEquals(2800L, entries().netExpense("CNY"))
     }
+
+    @Test fun completeAmountOnlyAndRememberExactShop() = scenario {
+        val payment = PaymentParser.create(Source.WeChat, "notice", start, 2800, null)
+        val row = receive(payment)!!
+        assertEquals(row, inbox().records(0, 10, true, 2).first().single())
+        choices().put(Choice("pet", Group.EXPENSE, "猫咪"))
+        assertTrue(resolve(row, amount, "wechat", "pet", true, enteredShop = "  雨窗小店 "))
+        assertFalse(resolve(row, amount, "wechat", "pet", true))
+        assertNull(receive(payment))
+        assertEquals("雨窗小店", inbox().recentShops(0).first().single())
+        assertEquals("pet", suggestedCategory("雨窗小店"))
+        assertNull(suggestedCategory("月光小店"))
+        assertEquals(2800L, entries().netExpense("CNY"))
+        assertTrue(undo(inbox().find(row.id)!!))
+        assertEquals(0L, entries().netExpense("CNY"))
+        assertEquals("雨窗小店", inbox().find(row.id)!!.merchant)
+    }
+
+    @Test fun filePreviewSeparatesKnownFromPossibleAndRollsBack() = scenario {
+        receive(PaymentParser.create(Source.Sms, "sms", start, 2800, null))
+        val one = event("$coffee，交易号：1234")
+        val two = event("支付成功28元，商户：月光小店，交易号：2345", offset = 121000)
+        val file = SheetPreview(listOf(one, two), 0, emptyList(), duplicates = 1)
+        val preview = previewWechat(file)
+        assertEquals(1, preview.possible)
+        assertEquals(1, preview.known)
+        assertEquals(two, preview.fresh.single().payment)
+        assertEquals(2800L, preview.distribution(setOf(two.id), emptyMap())[null])
+        assertEquals(1, inbox().count().first())
+        assertTrue(runCatching { queueWechat(preview.lines, mapOf(two.id to "missing")) }.isFailure)
+        assertEquals(1, inbox().count().first())
+        choices().put(Choice("home", Group.EXPENSE, "居住"))
+        assertEquals(2, queueWechat(preview.lines, mapOf(two.id to "home")))
+        assertEquals("home", inbox().find(two.id)!!.category)
+        assertEquals(0, queueWechat(preview.lines, emptyMap()))
+        assertEquals(3, previewWechat(file).known)
+        assertEquals(0L, entries().netExpense("CNY"))
+    }
 }

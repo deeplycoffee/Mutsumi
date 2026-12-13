@@ -78,12 +78,25 @@ interface Inbox {
     fun count(): Flow<Int>
     @Query("""SELECT c.* FROM candidate c WHERE (:pendingOnly=0 OR c.state='待确认')
         AND (c.state='待确认' OR (c.visible=1 AND c.received>=:since))
-        AND (:filter=0 OR (:filter=2 AND c.minor IS NULL) OR (:filter=3 AND c.refund=1)
+        AND (:filter=0 OR (:filter=2 AND (c.minor IS NULL OR (c.merchant IS NULL AND c.refund=0))) OR (:filter=3 AND c.refund=1)
           OR (:filter=1 AND EXISTS (SELECT 1 FROM entry e WHERE e.minor=c.minor AND """ + RELATED + """)))
         ORDER BY (c.id=:focus) DESC,c.received DESC,c.id LIMIT :limit""")
     fun records(since: Long, limit: Int, pendingOnly: Boolean, filter: Int = 0, focus: String? = null): Flow<List<Candidate>>
     @Query("UPDATE candidate SET visible=0, merchant=NULL WHERE state!='待确认' AND received<:before AND visible=1")
     suspend fun clear(before: Long)
+    @Query("""SELECT merchant FROM candidate WHERE visible=1 AND state IN ('已确认','分别保留')
+        AND merchant IS NOT NULL AND refund=0 AND received>=:since
+        GROUP BY merchant ORDER BY MAX(received) DESC LIMIT 8""")
+    fun recentShops(since: Long): Flow<List<String>>
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM candidate WHERE state='待确认' AND refund=0 AND minor=:minor
+        AND time BETWEEN :time-120000 AND :time+120000 AND (source!='WeChat' OR orderId IS NULL))
+        OR EXISTS(SELECT 1 FROM entry e WHERE book='personal' AND currency='CNY' AND kind='EXPENSE'
+        AND voided=0 AND minor=:minor AND ((createdAt BETWEEN :time-120000 AND :time+120000 AND bookDate=:date)
+        OR (dated=1 AND bookDate=:date))
+        AND NOT EXISTS (SELECT 1 FROM candidate x WHERE x.entryId=e.id AND x.source='WeChat' AND x.orderId IS NOT NULL))""")
+    suspend fun possibleExpense(minor: Long, time: Long, date: String): Boolean
+
     @Query("SELECT * FROM merchant_rule ORDER BY merchant")
     fun rules(): Flow<List<MerchantRule>>
     @Query("SELECT category FROM merchant_rule WHERE merchant=:name")

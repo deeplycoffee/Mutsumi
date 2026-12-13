@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.SAXParserFactory
 
-data class SheetPreview(val payments: List<Payment>, val skipped: Int, val invalid: List<Int>)
+data class SheetPreview(val payments: List<Payment>, val skipped: Int, val invalid: List<Int>, val duplicates: Int = 0)
 
 // Only the first sheet of the WeChat export. Never evaluate formulas or extract paths.
 object WechatSheet {
@@ -108,7 +108,8 @@ object WechatSheet {
             })
         }
         require(found)
-        return SheetPreview(payments.distinctBy { it.id }, skipped, invalid)
+        val unique = payments.distinctBy { it.id }
+        return SheetPreview(unique, skipped, invalid, payments.size - unique.size)
     }
 
     private fun payment(row: List<String>): Payment {

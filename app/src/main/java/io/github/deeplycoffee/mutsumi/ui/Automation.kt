@@ -103,8 +103,9 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
         onDispose { lifecycle.removeObserver(observer) }
     }
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        SubHeader("自动记账", back)
+        SubHeader("权限管理", back)
         Column(Modifier.padding(horizontal = Margin)) {
+            SectionLabel("通知使用权 · " + if (granted) "已授权" else "未授权")
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
                 Box(Modifier.padding(horizontal = 14.dp)) {
                     Option("识别支付提醒", when {
@@ -146,13 +147,15 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 }
                 HorizontalDivider()
             }
+            SectionLabel("直接接收短信 · " + if (smsGranted) "已授权" else "未授权")
             Option("银行短信", if (!sms) "中国银行、招商银行、工商银行" else
                 if (smsGranted) "接收新短信 · 不查历史" else "只匹配默认短信应用通知", sms) {
                 settings.set(Source.Sms, it)
                 sms = it
             }
             if (sms && !smsGranted) TextButton({ consent = Source.Sms }) { Text("可选 · 直接接收银行短信") }
-            SectionLabel("支付成功页 · 商家补全")
+            SectionLabel("实验 · 支付成功页")
+            Text("无障碍服务连接后仍可能读不到商家。可保留浮窗，在待补全中核对。", style = MaterialTheme.typography.bodyMedium)
             pageSources.forEach { source ->
                 val on = pages[source] == true
                 Option(source.title, when {

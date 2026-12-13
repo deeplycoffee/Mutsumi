@@ -51,6 +51,17 @@ class NavigationTest {
         }
     }
 
+    @Test fun permissionShortcutAndReviewAreVisible() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            click("设置")
+            click("权限管理")
+            find("识别支付提醒")
+            click("返回")
+            click("待确认")
+            find("待补全")
+        }
+    }
+
     @Test fun privacyHidesDraftAndSecuresWindow() {
         ActivityScenario.launch(MainActivity::class.java).use { screen ->
             click("设置")

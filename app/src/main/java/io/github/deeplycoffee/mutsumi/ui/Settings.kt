@@ -30,9 +30,15 @@ internal fun Settings(model: BookModel) {
         Catalog(model) { manage = false }
         return
     }
+    var inbox by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Boolean?>(null) }
+    inbox?.let { pending ->
+        androidx.activity.compose.BackHandler { inbox = null }
+        InboxPage(model, pending) { inbox = null }
+        return
+    }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        BookHeader("设置")
+        BookHeader("设置") { TextButton({ automation = true }) { Text("权限管理") } }
         if (display.artwork) {
             Cover(true, compact = true) {
                 Column(Modifier.padding(Margin)) {
@@ -45,10 +51,17 @@ internal fun Settings(model: BookModel) {
             }
         } else BookHeader("小睦账本") { Text("本机加密存储", style = MaterialTheme.typography.labelMedium) }
         Column(Modifier.padding(Margin)) {
-            MenuLine("自动记账", if (model.capture.enabled() && model.capture.granted()) "已开启" else "未开启",
+            MenuLine("自动记账", "权限与来源",
                 io.github.deeplycoffee.mutsumi.R.drawable.ic_capture) { automation = true }
             HorizontalDivider()
             MenuLine("账户与分类", "管理", io.github.deeplycoffee.mutsumi.R.drawable.ic_wallet) { manage = true }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilledTonalButton({ inbox = true }, Modifier.weight(1f)) { Text("待确认") }
+                OutlinedButton({ inbox = false }, Modifier.weight(1f)) { Text("识别记录") }
+            }
+            WechatFile(model)
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("外观", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
@@ -67,8 +80,7 @@ internal fun Settings(model: BookModel) {
             }
             Spacer(Modifier.height(12.dp))
             Option("小睦插画", "总览与设置的雨窗封面", display.artwork) { update(display.copy(artwork = it)) }
-            HorizontalDivider()
-            Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
+
         }
     }
 }
