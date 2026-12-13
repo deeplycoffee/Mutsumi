@@ -19,7 +19,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
 import io.github.deeplycoffee.mutsumi.R
 import io.github.deeplycoffee.mutsumi.BookModel
-import io.github.deeplycoffee.mutsumi.capture.ReceiptOcr
 import io.github.deeplycoffee.mutsumi.data.QuickTemplate
 import io.github.deeplycoffee.mutsumi.ledger.Kind
 import io.github.deeplycoffee.mutsumi.ui.*
@@ -30,15 +29,13 @@ import kotlinx.coroutines.flow.catch
 @Composable
 internal fun EntryTools(model: BookModel, close: () -> Unit) {
     val context = LocalContext.current
-    var image by remember { mutableStateOf(model.shared?.image) }
     var text by remember { mutableStateOf(model.shared?.text.orEmpty()) }
     var status by remember { mutableStateOf("") }
-    var reading by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     val voice = remember {
         LocalVoice {
             listening = false
-            if (it != null) { image = null; text = it; status = "" }
+            if (it != null) { text = it; status = "" }
             else status = "未获得离线语音结果，请改用文字"
         }
     }
@@ -46,21 +43,7 @@ internal fun EntryTools(model: BookModel, close: () -> Unit) {
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) { listening = true; voice.start(context) } else status = "未授权麦克风，可直接输入"
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
-        if (it != null) image = it
-    }
-    LaunchedEffect(image) {
-        val uri = image ?: return@LaunchedEffect
-        text = ""
-        reading = true
-        status = "本机识别中…"
-        try {
-            text = withContext(Dispatchers.IO) { ReceiptOcr.read(context, uri) }
-            status = if (text.isBlank()) "未识别到文字，请手动输入" else "仅本次读取，请核对识别结果"
-        } catch (_: Exception) { status = "无法读取截图，可改用文字" }
-        finally { reading = false }
-    }
-    val input = remember(text, image) { quickInput(text, screenshot = image != null) }
+    val input = remember(text) { quickInput(text) }
     val rules by remember { model.rules.catch { status = "规则读取失败" } }.collectAsState(emptyList())
     ModalBottomSheet(onDismissRequest = close, containerColor = MaterialTheme.colorScheme.surface,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -72,27 +55,23 @@ internal fun EntryTools(model: BookModel, close: () -> Unit) {
                         alignment = Alignment.CenterEnd, contentScale = ContentScale.Crop)
                     Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(
                         listOf(CoverInk, CoverInk.copy(alpha = .68f), Color.Transparent))).padding(16.dp)) {
-                        Text("导入与补记", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                        Text("快捷补记", style = MaterialTheme.typography.headlineMedium, color = Color.White)
                         Spacer(Modifier.height(8.dp))
                         Box(Modifier.size(34.dp, 2.dp).background(Amber))
                         Spacer(Modifier.height(8.dp))
-                        Text("本机识别  ·  确认后入账", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        Text("一句话  ·  常用模板", color = Color.White, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-            } else Text("导入与补记", style = MaterialTheme.typography.headlineMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilledTonalButton({ picker.launch("image/*") }, Modifier.weight(1f), enabled = !reading && !listening) { Text("选择截图") }
-                OutlinedButton({
+            } else Text("快捷补记", style = MaterialTheme.typography.headlineMedium)
+            OutlinedTextField(text, { text = it.take(4096); status = "" }, Modifier.fillMaxWidth(),
+                maxLines = 3, label = { Text("一句话记账") }, placeholder = { Text("昨天支付宝打车 36") },
+                trailingIcon = { TextButton({
                     if (listening) { voice.stop(); listening = false }
                     else if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
                         mic.launch(android.Manifest.permission.RECORD_AUDIO)
                     else status = "设备没有可用的本机语音服务，请直接输入"
-                }, Modifier.weight(1f), enabled = !reading) { Text(if (listening) "停止聆听" else "离线语音") }
-            }
+                }) { Text(if (listening) "停止" else "语音") } })
             if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(text, { text = it.take(4096); status = "" }, Modifier.fillMaxWidth(),
-                enabled = !reading, maxLines = 3, label = { Text("一句话或识别文字") },
-                placeholder = { Text("昨天支付宝打车 36") })
             if (text.isNotBlank()) {
                 val draft = input.draft
                 val rule = rules.find { it.merchant == draft.note }?.category.takeIf { draft.kind == Kind.EXPENSE }
@@ -113,8 +92,8 @@ internal fun EntryTools(model: BookModel, close: () -> Unit) {
                     }
                 }
             }
-            BillImport(model, model.shared?.bill)
             Templates(model, close)
+            model.shared?.bill?.let { BillImport(model, it) }
             Spacer(Modifier.height(12.dp))
         }
     }

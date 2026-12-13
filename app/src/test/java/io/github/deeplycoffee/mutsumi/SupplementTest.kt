@@ -7,17 +7,17 @@ import org.junit.Test
 import java.time.LocalDate
 
 class SupplementTest {
-    @Test fun sentenceAndScreenshot() {
+    @Test fun sentenceAndReceiptText() {
         val input = quickInput("昨天支付宝打车 36", LocalDate.of(2026,1,1))
         assertEquals("36.00", input.amounts.single())
         assertEquals("alipay", input.draft.account)
         assertEquals("ride", input.draft.category)
         assertEquals("2025-12-31", input.draft.date.toString())
-        val receipt = quickInput("支付成功\n雨窗咖啡\n¥39.00\n实付 ¥36.00\n余额 9元", screenshot = true)
+        val receipt = quickInput("支付成功\n雨窗咖啡\n¥39.00\n实付 ¥36.00\n余额 9元")
         assertEquals("雨窗咖啡", receipt.draft.note)
         assertEquals("36.00", receipt.amounts.single())
         assertTrue(quickInput("支付失败 ¥20").amounts.isEmpty())
-        assertEquals(2, quickInput("¥30 ¥36", screenshot = true).amounts.size)
+        assertEquals(2, quickInput("¥30 ¥36").amounts.size)
     }
 
     @Test fun csvEncodingQuotesAndReplays() {

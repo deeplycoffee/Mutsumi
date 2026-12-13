@@ -28,7 +28,6 @@ android {
 ksp { arg("room.schemaLocation", file("schemas").absolutePath) }
 
 dependencies {
-    implementation(libs.ocr)
     implementation(project(":ledger"))
     implementation(libs.activity)
     implementation(libs.viewmodel)

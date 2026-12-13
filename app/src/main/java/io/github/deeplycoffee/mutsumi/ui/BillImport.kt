@@ -66,7 +66,7 @@ internal fun BillImport(model: BookModel, shared: android.net.Uri? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton({ open.launch(arrayOf("*/*")) }, Modifier.weight(1f),
             enabled = !busy && !model.display.privateMode) {
-            Text(if (model.display.privateMode) "隐私模式下暂停导入" else "账单导入 · CSV / XLSX")
+            Text(if (model.display.privateMode) "隐私模式下暂停导入" else "文件对账 · CSV / XLSX")
         }
         if (!model.display.privateMode) TextButton({ batches = true }, enabled = !busy) { Text("批次") }
     }
@@ -109,7 +109,7 @@ internal fun BillImport(model: BookModel, shared: android.net.Uri? = null) {
             Column(Modifier.padding(horizontal = Margin)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("账单核对", style = MaterialTheme.typography.headlineMedium)
+                        Text("对账与补漏", style = MaterialTheme.typography.headlineMedium)
                         Text(sheet.dates, style = MaterialTheme.typography.labelMedium)
                     }
                     TextButton({ preview = null }, enabled = !busy) { Text("匹配列") }
@@ -120,7 +120,7 @@ internal fun BillImport(model: BookModel, shared: android.net.Uri? = null) {
                         HistoryPicker("个人账本", accounts.find { it.id == account }?.name ?: "按来源选账户",
                             listOf("按来源选账户" to null) + accounts.map { it.name to it.id }) { account = it }
                         SectionLabel("新增 ${sheet.fresh.size}    疑似重复 ${sheet.possible}    已去重 ${sheet.known}")
-                        Text("人民币 · 跳过 ${sheet.sheet.skipped} 行。疑似重复需单独选择。", style = MaterialTheme.typography.bodyMedium)
+                        Text("跳过 ${sheet.sheet.skipped} 行 · 仅勾选漏记或需要合并的项目，确认前不计入收支。", style = MaterialTheme.typography.bodyMedium)
                         if (sheet.sheet.invalid.isNotEmpty()) {
                             Text("异常行 " + sheet.sheet.invalid.take(20).joinToString() + "（共 ${sheet.sheet.invalid.size} 行）")
                             TextButton({

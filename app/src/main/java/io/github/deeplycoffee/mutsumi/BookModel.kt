@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-data class SharedInput(val image: android.net.Uri? = null, val text: String? = null, val bill: android.net.Uri? = null)
+data class SharedInput(val text: String? = null, val bill: android.net.Uri? = null)
 
 data class Display(
     val privateMode: Boolean = false,
@@ -86,6 +86,21 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     suspend fun queueFile(lines: List<ImportLine>, overrides: Map<String, String?>, account: String?,
         progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
         app.database.queueWechat(lines, overrides, account, progress)
+    }
+
+    val latestLive = observeInbox { latestLive() }
+    fun shortcuts(row: Candidate) = observeInbox {
+        habits(row.time - 90L * 86400000, row.time)
+    }.combine(observeInbox { collision(row.id) }) { samples, conflict ->
+        if (conflict) emptyList() else row.shortcuts(choices, samples)
+    }
+
+    suspend fun quickPost(row: Candidate, category: String): Candidate? {
+        if (display.privateMode) return null
+        val posted = withContext(Dispatchers.IO) { app.database.quickPost(row, category) } ?: return null
+        reminder.dismiss(row.id)
+        invalidateHistory()
+        return posted
     }
 
     val pending = observeInbox { count() }

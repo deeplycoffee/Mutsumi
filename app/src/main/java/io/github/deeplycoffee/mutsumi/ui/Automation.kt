@@ -173,7 +173,6 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 runCatching { context.startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
                     .onFailure { message = "请从系统无障碍设置中管理小睦账本" }
             }) { Text(if (pageConnected) "管理系统无障碍授权" else "连接支付成功页") }
-            BillImport(model)
             val reminder = model.reminder
             var remind by remember { mutableStateOf(reminder.enabled) }
             val launcher = androidx.activity.compose.rememberLauncherForActivityResult(

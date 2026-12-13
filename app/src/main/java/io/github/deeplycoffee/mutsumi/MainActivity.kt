@@ -14,6 +14,14 @@ import io.github.deeplycoffee.mutsumi.data.BookDatabase
 import io.github.deeplycoffee.mutsumi.ui.BookRoot
 
 class BookApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Retire only the two known cache files from the previous build.
+        val old = cacheDir.resolve("ocr-v1")
+        old.resolve("tessdata/chi_sim.traineddata").delete()
+        old.resolve("model.tmp").delete()
+    }
+
     val database by lazy { BookDatabase.open(this) }
 }
 
@@ -33,7 +41,6 @@ class MainActivity : ComponentActivity() {
             val type = intent.type.orEmpty()
             if (uri?.scheme == "content" && intent.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) {
                 when {
-                    type.startsWith("image/") -> model.share(SharedInput(image = uri))
                     type == "text/csv" || type == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ->
                         model.share(SharedInput(bill = uri))
                 }

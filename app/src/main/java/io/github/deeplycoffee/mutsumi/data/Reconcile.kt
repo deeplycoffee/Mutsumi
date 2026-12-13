@@ -82,7 +82,7 @@ suspend fun BookDatabase.resolve(row: Candidate, amount: Money?, account: String
             row.minor != amount.minor || paired.minor != amount.minor ||
             paired.time !in row.time - 120000..row.time + 120000 ||
             (row.source == paired.source && row.orderId != null && paired.orderId != null) ||
-            (row.merchant == null) == (paired.merchant == null)) return@withTransaction false
+            (row.merchant != null && paired.merchant != null && row.merchant != paired.merchant)) return@withTransaction false
     }
     val manual = enteredShop?.trim()?.takeIf { it.isNotEmpty() }
     require(manual == null || (!row.refund && manual.length <= 80 && manual.none(Char::isISOControl)))

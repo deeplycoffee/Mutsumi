@@ -46,6 +46,23 @@ data class Refundable(@Embedded val entry: EntryRow, val remaining: Long)
 
 @Dao
 interface Inbox {
+    @Query("""SELECT * FROM candidate WHERE state='待确认' AND batch IS NULL AND refund=0 AND income=0 AND minor IS NOT NULL
+        ORDER BY received DESC, time DESC, id DESC LIMIT 1""")
+    fun latestLive(): Flow<Candidate?>
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM candidate p JOIN candidate c ON c.id=:id
+        WHERE p.id<>c.id AND p.state='待确认' AND p.refund=0 AND p.income=0
+        AND p.minor=c.minor AND p.time BETWEEN c.time-120000 AND c.time+120000
+        AND (p.source<>c.source OR p.orderId IS NULL OR c.orderId IS NULL))""")
+    fun collision(id: String): Flow<Boolean>
+
+    @Query("""SELECT e.minor, e.category, e.createdAt, e.zoneId, c.source FROM entry e
+        LEFT JOIN candidate c ON c.entryId=e.id AND c.state IN ('已确认','分别保留')
+        WHERE e.book='personal' AND e.kind='EXPENSE' AND e.currency='CNY' AND e.voided=0
+        AND e.category IS NOT NULL AND e.createdAt BETWEEN :start AND :end
+        ORDER BY e.createdAt DESC LIMIT 200""")
+    fun habits(start: Long, end: Long): Flow<List<ExpenseSample>>
+
     @Query("SELECT batch,MAX(received) AS time,COUNT(*) AS size FROM candidate WHERE batch IS NOT NULL GROUP BY batch ORDER BY time DESC")
     fun batches(): Flow<List<ImportBatch>>
     @Query("SELECT * FROM candidate WHERE batch=:id")
@@ -75,7 +92,7 @@ interface Inbox {
     @Query("""SELECT p.* FROM candidate p JOIN candidate c ON c.id=:id
         WHERE p.id<>c.id AND c.state='待确认' AND p.state='待确认' AND c.refund=0 AND p.refund=0 AND p.income=c.income
         AND p.minor=c.minor AND p.time BETWEEN c.time-120000 AND c.time+120000
-        AND ((c.merchant IS NULL AND p.merchant IS NOT NULL) OR (p.merchant IS NULL AND c.merchant IS NOT NULL))
+        AND (c.merchant IS NULL OR p.merchant IS NULL OR c.merchant=p.merchant)
         AND (c.source<>p.source OR c.orderId IS NULL OR p.orderId IS NULL)
         ORDER BY ABS(p.time-c.time),p.id LIMIT 10""")
     fun related(id: String): Flow<List<Candidate>>
@@ -102,7 +119,8 @@ interface Inbox {
         AND (c.state='待确认' OR (c.visible=1 AND c.received>=:since))
         AND (:filter=0 OR (:filter=2 AND (c.minor IS NULL OR (c.merchant IS NULL AND c.refund=0))) OR (:filter=3 AND c.refund=1)
           OR (:filter=1 AND EXISTS (SELECT 1 FROM entry e WHERE e.minor=c.minor AND """ + RELATED + """)))
-        ORDER BY (c.id=:focus) DESC,c.received DESC,c.id LIMIT :limit""")
+        ORDER BY (c.id=:focus) DESC, CASE WHEN :pendingOnly THEN c.batch IS NULL ELSE 0 END DESC,
+            c.received DESC,c.time DESC,c.id DESC LIMIT :limit""")
     fun records(since: Long, limit: Int, pendingOnly: Boolean, filter: Int = 0, focus: String? = null): Flow<List<Candidate>>
     @Query("UPDATE candidate SET visible=0, merchant=NULL WHERE state!='待确认' AND received<:before AND visible=1")
     suspend fun clear(before: Long)

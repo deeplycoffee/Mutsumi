@@ -49,6 +49,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Un
         model.records(limit + 1, pending, filter).catch { message = "读取失败，请返回重试" }
     }.collectAsState(null)
     val rows = records.orEmpty()
+    val front = rows.firstOrNull()?.takeIf { pending && !hidden && filter in listOf(0, 2) && it.quickAccount(model.choices) != null }
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -64,12 +65,13 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Un
                             contentColor = if (filter == i) colors.onPrimary else colors.onSurface)) { Text(name) }
                 }
             } else TextButton({ clear = true }) { Text("清空已处理记录") }
-            if (model.display.artwork && rows.isNotEmpty()) Peek()
+            if (pending && filter in listOf(0, 2)) InstantDeck(model, front, Modifier.padding(vertical = 8.dp), compare = true)
+            if (front == null && model.display.artwork && rows.isNotEmpty()) Peek()
             if (!pending) SectionLabel("近 30 天及全部待确认")
             message?.let { Text(it) }
             if (records != null && rows.isEmpty()) Text(if (filter != 0) "没有符合条件的提醒" else if (pending) "已全部核对" else "暂无识别记录", Modifier.padding(Margin))
         }
-        items(rows.take(limit), key = { it.id }) { row ->
+        items(rows.take(limit).filterNot { it.id == front?.id }, key = { it.id }) { row ->
             val kind = if (row.refund) "退款" else if (row.income) "收入" else "支出"
             val matches by key(row.minor, row.state, hidden) {
                 if (row.state == "待确认" && row.minor != null && !hidden)
@@ -136,7 +138,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, back: () -> Un
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
+internal fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
     val choices = model.choices.filterNot { it.archived }
     val accounts = choices.filter { it.type.account }
     val categories = choices.filter { it.type == if (row.income) Group.INCOME else Group.EXPENSE }
@@ -195,7 +197,7 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
                 Text("分别保留将新增一笔，以下流水仍保留")
                 matches.orEmpty().forEach { match ->
                     Text(match.summary(model), style = MaterialTheme.typography.bodyMedium)
-                    if (row.minor != minor) TextButton({
+                    TextButton({
                         busy = true
                         scope.launch {
                             if (runCatching { model.merge(row, match.id, minor) }.getOrDefault(false)) close("已合并，余额不变")
@@ -226,7 +228,7 @@ private fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
                         Option(other.merchant ?: other.source.title,
                             other.source.title + " · " + stamp(other.time, other.zone), paired == other) {
                             paired = if (it) other else null
-                            changeShop(row.merchant ?: paired?.merchant.orEmpty())
+                            if (row.merchant != null || paired?.merchant != null || !it) changeShop(row.merchant ?: paired?.merchant.orEmpty())
                             if (!chosenCategory) category = row.category ?: paired?.category
                             rule = false
                         }

@@ -22,4 +22,3 @@ compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 cipher = "net.zetetic:sqlcipher-android:4.9.0"
 runner = "androidx.test:runner:1.6.2"
 androidJunit = "androidx.test.ext:junit:1.2.1"
-ocr = "cz.adaptech.tesseract4android:tesseract4android:4.9.0"

@@ -196,15 +196,13 @@ class ReconcileTest {
         assertFalse(entries().find("manual")!!.voided)
     }
 
-    @Test fun offlineOcrReadsSyntheticAmount() {
+    @Test fun appDoesNotHandleImageShares() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val bitmap = android.graphics.Bitmap.createBitmap(720, 240, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        canvas.drawColor(android.graphics.Color.WHITE)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 90f }
-        canvas.drawText("36.00", 110f, 150f, paint)
-        val text = ReceiptOcr.recognize(context, bitmap)
-        assertTrue(text, text.contains("36.00"))
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setPackage(context.packageName)
+        send.type = "image/png"
+        assertNull(send.resolveActivity(context.packageManager))
+        send.type = "text/plain"
+        assertNotNull(send.resolveActivity(context.packageManager))
     }
 
     @Test fun tenThousandRowsCancelRetryAndUndo() = scenario {
@@ -260,5 +258,60 @@ class ReconcileTest {
         assertEquals(1, second.known)
         assertEquals(1, queueWechat(second.lines, emptyMap()))
         assertEquals(3, inbox().count().first())
+    }
+
+    @Test fun instantExpenseCanBeReversedAndNeverPostsTwice() = scenario {
+        val row = receive(event("已支付¥28.00"))!!
+        val next = receive(event("已支付¥12.00", offset = -1000), now = row.received - 1)!!
+        assertEquals(row, inbox().latestLive().first())
+        val posted = requireNotNull(quickPost(row, "food"))
+        assertNull(quickPost(row, "ride"))
+        assertEquals(-2800L, entries().balance("wechat", "CNY"))
+        assertEquals(next, inbox().latestLive().first())
+        assertTrue(undo(posted))
+        assertEquals(0L, entries().netExpense("CNY"))
+        assertEquals(2, inbox().count().first())
+    }
+
+    @Test fun twoAmountOnlyAlertsNeedExplicitPairing() = scenario {
+        val wx = receive(event("已支付¥28.00"))!!
+        val sms = receive(PaymentParser.create(Source.Sms, "bank", start+120000, 2800, null))!!
+        assertTrue(inbox().collision(wx.id).first())
+        assertNull(quickPost(wx, "food"))
+        assertEquals(sms, inbox().related(wx.id).first().single())
+        assertTrue(resolve(wx, amount, "bank", "ride", false, paired = sms))
+        assertEquals(2800L, entries().netExpense("CNY"))
+        assertEquals(0, inbox().count().first())
+    }
+
+    @Test fun instantReviewRequiresLiveUnambiguousExpense() = scenario {
+        val wx = receive(event("已支付¥28.00"))!!
+        assertNull(quickPost(wx.copy(batch = "file"), "food"))
+        assertNull(quickPost(wx.copy(refund = true), "food"))
+        assertNull(quickPost(wx.copy(minor = null), "food"))
+        assertNull(quickPost(wx, "salary"))
+        val source = choices().find("wechat")!!
+        choices().put(source.copy(archived = true))
+        assertNull(quickPost(wx, "ride"))
+        choices().put(source)
+        val writer = LedgerWriter(this) { wx.localTime }
+        assertTrue(writer.save(Request("manual", Kind.EXPENSE, amount)))
+        assertNull(quickPost(wx, "ride"))
+        assertEquals(2800L, entries().netExpense("CNY"))
+    }
+
+    @Test fun repeatedAmountsRankChoicesWithoutInventingAMerchant() = scenario {
+        for (i in 1..2) {
+            val previous = receive(event("已支付¥28.00", offset = -i*86400000L))!!
+            requireNotNull(quickPost(previous, "ride"))
+        }
+        val row = receive(event("已支付¥28.00"))!!
+        val history = inbox().habits(0, start).first()
+        val first = row.shortcuts(defaults, history).first()
+        assertEquals("ride", first.choice.id)
+        assertEquals("同额常用", first.reason)
+        assertNull(inbox().find(row.id)!!.merchant)
+        assertEquals(1, inbox().count().first())
+        assertEquals("food", row.copy(category = "food", merchant = "小店").shortcuts(defaults, history).first().choice.id)
     }
 }

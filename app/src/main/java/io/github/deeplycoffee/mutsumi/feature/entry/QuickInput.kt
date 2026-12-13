@@ -13,7 +13,7 @@ private val amount = Regex("""(?<![\d.])(?:\d{1,3}(?:,\d{3})+|\d{1,12})(?:\.\d{1
 private val paid = Regex("""(?:实际支付|实付|付款金额|支付金额|到账金额)[:：¥￥]*([\d,.]+)""")
 private val merchant = Regex("""^(?:收款方|交易对方|商家名称|商家|商户)[:：]?(.+)$""")
 
-fun quickInput(text: String, today: LocalDate = LocalDate.now(), screenshot: Boolean = false): QuickInput {
+fun quickInput(text: String, today: LocalDate = LocalDate.now()): QuickInput {
     val lines = text.take(4096).lines().map { it.replace(Regex("\\s+"), "") }.filter { it.isNotBlank() }
     val all = lines.joinToString("\n")
     if (listOf("失败","取消","待支付","验证码","处理中","退款","转账","还款").any(all::contains))
@@ -41,7 +41,6 @@ fun quickInput(text: String, today: LocalDate = LocalDate.now(), screenshot: Boo
     val exact = clean.flatMap { paid.findAll(it).map { m -> m.groupValues[1] } }
     val raw = exact.ifEmpty {
         clean.filterNot { line -> listOf("余额","原价","优惠","手续费","折扣").any(line::contains) }
-            .filter { !screenshot || '¥' in it || '￥' in it || "元" in it || it.matches(Regex("""\d+\.\d{2}""")) }
             .flatMap { line -> amount.findAll(line).map { it.value } }
     }
     val amounts = raw.mapNotNull { runCatching { Money.parse(it.replace(",", "")).decimal() }.getOrNull() }.distinct()
@@ -62,9 +61,8 @@ fun quickInput(text: String, today: LocalDate = LocalDate.now(), screenshot: Boo
         day == null -> "日期无效，请手动调整"
         amounts.size > 1 -> "发现多个金额，请选择实付金额"
         amounts.isEmpty() -> "未识别金额，可手动补全"
-        screenshot && title < 0 -> "未读到支付成功标记，请核实状态"
         else -> null
     }
     return QuickInput(Draft(if (income) Kind.INCOME else Kind.EXPENSE, account, category = category,
-        date = day ?: today, note = shop ?: if (screenshot) "" else text.trim().take(80)), amounts, warning)
+        date = day ?: today, note = shop ?: if (lines.size > 1) "" else text.trim().take(80)), amounts, warning)
 }

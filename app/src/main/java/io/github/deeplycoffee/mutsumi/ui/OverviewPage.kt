@@ -36,10 +36,12 @@ internal fun yuan(minor: Long, hidden: Boolean): String {
 internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
     var reviewing by rememberSaveable { mutableStateOf(false) }
     if (reviewing) {
+        BackHandler { reviewing = false }
         InboxPage(model, true) { reviewing = false }
         return
     }
     val pending by remember { model.pending.catch { emit(0) } }.collectAsState(0)
+    val live by remember { model.latestLive.catch { emit(null) } }.collectAsState(null)
     var selected by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
     val month = YearMonth.parse(selected)
@@ -82,6 +84,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                 data == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 else -> {
                     if (filter == null) item {
+                        if (month == YearMonth.now()) InstantDeck(model, live, Modifier.padding(horizontal = Margin).padding(top = 12.dp))
                         BudgetMeter(data.totals, display.privateMode) {
                             model.edit(true, month, data.totals.limit)
                         }
