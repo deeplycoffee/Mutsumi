@@ -212,7 +212,7 @@ internal fun Settings(model: BookModel) {
             confirmButton = { Button({
                 val next = passwordAction
                 passwordAction = null
-                if (next == "backup") backup.launch("小睦账本-备份.mutsu")
+                if (next == "backup") backup.launch("小睦账本-备份-${java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date())}.mutsu")
                 else restore.launch(arrayOf("application/octet-stream","application/zip","*/*"))
             },enabled = password.length >= 10 && (action != "backup" || password == passwordConfirm)) { Text(if (action == "backup") "选择保存位置" else "选择文件") } })
     }
@@ -227,7 +227,10 @@ internal fun Settings(model: BookModel) {
                 exportState = runCatching {
                     model.confirmRestore()
                     "已确认恢复。完全关闭并重新打开小睦以应用备份。"
-                }.getOrElse { "无法确认恢复；当前账本未更改。" }
+                }.getOrElse {
+                    model.cancelRestore()
+                    "无法确认恢复；当前账本未更改。"
+                }
             }
         }) { Text("确认替换") } }
     )

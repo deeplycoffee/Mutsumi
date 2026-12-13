@@ -15,7 +15,7 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /** Authenticated portable envelope. The encrypted payload is streamed and never written plaintext. */
-object PortableBackup {
+internal object PortableBackup {
     private val magic = "MUTS".toByteArray(Charsets.US_ASCII)
     private const val VERSION = 1
     private const val ITERATIONS = 310_000
