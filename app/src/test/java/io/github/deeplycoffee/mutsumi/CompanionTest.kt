@@ -13,11 +13,30 @@ class CompanionTest {
     private val morning = LocalDateTime.parse("2026-12-13T08:00")
     private val display = Display(company = 3,city = "杭州",weather = "2026-12-13|雨")
 
+    private val original = display.copy(dailyRotation = setOf("1","2","3","4","5","8"),
+        stageRotation = (1..6).map(Int::toString).toSet())
+
+    @Test fun hourlyWeatherAndPrivateMode() {
+        val city = City("杭州","浙江",30.0,120.0)
+        val hours = listOf(ForecastHour(10,33,1,0),ForecastHour(12,20,2,60))
+        assertNull(hours.atHour(city,11,true))
+        val forecast = requireNotNull(hours.atHour(city,10,true))
+        assertEquals("两小时内可能有雨",forecast.reminder)
+        assertEquals("记得带伞",hours.atHour(city,12,true)?.reminder)
+        for (d in listOf(display,display.copy(style = "Mortis·舞台"))) {
+            fun messages(x: Display) = readings(x,morning,Scene.HOME,forecast = forecast).map { it.text }
+            assertTrue(messages(d).any { "33°C" in it })
+            assertTrue(messages(d).any { "伞" in it })
+            assertFalse(messages(d.copy(privateMode = true)).any { "33°C" in it })
+            assertFalse(messages(d.copy(company = 1)).any { "33°C" in it })
+        }
+    }
+
     @Test fun automaticAndExplicitCoversRespectVisibility() {
-        assertEquals(R.drawable.dawn,display.artId(12,morning))
-        assertEquals(R.drawable.dusk,display.artId(12,morning.plusHours(11)))
+        assertEquals(R.drawable.dawn,original.artId(12,morning))
+        assertEquals(R.drawable.dusk,original.artId(12,morning.plusHours(11)))
         assertEquals(R.drawable.winter,display.artId(2,morning))
-        assertEquals(R.drawable.mortis,display.copy(style = "Mortis·舞台").artId(12,morning))
+        assertEquals(R.drawable.mortis,original.copy(style = "Mortis·舞台").artId(12,morning))
         assertEquals(R.drawable.summer,display.copy(cover = 4).artId(1,morning))
         assertNull(display.copy(company = 0,cover = 7).artId(12,morning))
         assertNull(display.copy(cover = 6).artId(12,morning))
@@ -30,7 +49,7 @@ class CompanionTest {
         val paintings = (1..5).map { display.copy(cover = it).artId(12,morning) }.toSet()
         assertEquals(5,paintings.size)
         val six = paintings + R.drawable.garden
-        assertEquals(six,(0L..5L).map { display.artId(12,morning.plusDays(it)) }.toSet())
+        assertEquals(six,(0L..5L).map { original.artId(12,morning.plusDays(it)) }.toSet())
         for (cover in 0..7) {
             val normal = display.copy(cover = cover)
             val stage = normal.copy(style = "Mortis·舞台",stageCover = 1)
@@ -46,7 +65,7 @@ class CompanionTest {
         val stage = display.copy(style = "Mortis·舞台")
         val images = setOf(R.drawable.mortis,R.drawable.stitch,R.drawable.encore,
             R.drawable.cafe,R.drawable.lasttrain,R.drawable.rehearsal)
-        assertEquals(images,(0L..5L).map { stage.artId(12,morning.plusDays(it)) }.toSet())
+        assertEquals(images,(0L..5L).map { original.copy(style = stage.style).artId(12,morning.plusDays(it)) }.toSet())
         assertEquals(images,(1..6).map { stage.copy(stageCover = it).artId(1,morning) }.toSet())
         val picked = stage.copy(stageRotation = setOf("2","6"), dailyRotation = setOf("8"))
         assertEquals(setOf(R.drawable.stitch,R.drawable.rehearsal),(1..12).map { picked.artId(it,morning) }.toSet())
@@ -59,17 +78,17 @@ class CompanionTest {
 
     @Test fun allAlbumsFollowTheirCharacterAndStayStableWithinSlot() {
         val random = display.copy(randomTheme = true,cover = 6,stageFolded = true)
-        val images = (0L..23L).map {
+        val images = (0L..39L).map {
             val time = morning.plusHours(it*8)
             val d = random.matchTheme(time)
             assertEquals(d.artId(12,time),d.artId(12,time.plusMinutes(15)))
-            assertTrue((1..6).any { key ->
-                d.copy(randomTheme = false,cover = if (key == 6) 8 else key,stageFolded = false,stageCover = key)
+            assertTrue((1..10).any { key ->
+                d.copy(randomTheme = false,cover = if (key >= 6) key+2 else key,stageFolded = false,stageCover = key)
                     .artId(12,time) == d.artId(12,time)
             })
             d.artId(12,time)
         }
-        assertEquals(12,images.toSet().size)
+        assertEquals(20,images.toSet().size)
     }
 
     @Test fun categoryTotalExcludesDailyWeeklyAndOverallCaps() {
@@ -85,7 +104,7 @@ class CompanionTest {
 
     @Test fun liveSelectionChangesAtEachBoundaryIncludingAcrossDecks() {
         val start = morning.withHour(6)
-        for (size in 1..6) {
+        for (size in 1..10) {
             val d = display.copy(style = "Mortis·舞台", stageRotation = (1..size).map { it.toString() }.toSet())
             val draws = (0L..13L).flatMap { n ->
                 listOf(6,11,18).map { h ->

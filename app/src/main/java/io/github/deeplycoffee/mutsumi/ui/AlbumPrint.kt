@@ -79,7 +79,9 @@ internal fun AlbumPrint.render(resources: Resources): Bitmap {
         type("$signature      /      $year     —     $page",56,1140,26,ink)
         if (peek) {
             val pose = Pose.entries[page % Pose.entries.size]
-            val portrait = resources.getDrawable(pose.image(title == "Mortis账本"),null)
+            val id = pose.image(title == "Mortis账本")
+            val portrait = CharacterPack.decode(id)?.let { android.graphics.drawable.BitmapDrawable(resources,it) }
+                ?: resources.getDrawable(id,null)
             portrait.setBounds(642,939,798,1095)
             portrait.draw(canvas)
         }

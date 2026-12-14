@@ -83,8 +83,8 @@ private fun AlbumLeaves(model: BookModel, album: Album, open: (YearMonth) -> Uni
     }
     Column(Modifier.verticalScroll(scroll).padding(horizontal = Margin)) {
         HorizontalPager(pager, pageSpacing = 12.dp, beyondViewportPageCount = 1) { index ->
-            val print = remember(album,index,display,ink) { sheet(index,false) }
-            key(print) {
+            val print = remember(album,index,display,ink,CharacterPack.active) { sheet(index,false) }
+            key(print,CharacterPack.active) {
                 val image by produceState<Bitmap?>(null) {
                     value = withContext(Dispatchers.Default) { print.render(context.resources) }
                 }

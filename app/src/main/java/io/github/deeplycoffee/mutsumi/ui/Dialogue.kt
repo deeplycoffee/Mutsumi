@@ -12,7 +12,8 @@ internal fun List<LineReading>.nextReading(last: LineReading?): LineReading =
     filter { it.text != last?.text && it.pose != last?.pose }.randomOrNull() ?: random()
 
 internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Long? = null,
-                      remaining: Long? = null, saved: Boolean = false) = buildList {
+                      remaining: Long? = null, saved: Boolean = false,
+                      forecast: io.github.deeplycoffee.mutsumi.data.WeatherNow? = null) = buildList {
     fun say(daily: String, stage: String, vararg poses: Pose) {
         for (pose in poses) add(LineReading(if (d.stage) stage else daily, pose))
     }
@@ -25,7 +26,24 @@ internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Lon
             remaining == 0L -> say("本期预算刚好用完了。", "本期额度用完了。先歇一幕？", THINK, WATCH)
             else -> say("本期还有余量。慢慢安排。", "预算还有余地，留给哪一幕？", WATCH, CHECK)
         }
-        if (d.company == 3 && d.weather.startsWith("${now.toLocalDate()}|")) {
+        if (d.company == 3 && forecast != null) {
+            val sky = forecast.current
+            val degrees = "${sky.degrees}°C"
+            when {
+                sky.sky == "雪" -> say("外面下雪了，慢慢走。","雪落得好轻。像一场无声的谢幕。",WATCH,HUG)
+                sky.sky == "雷雨" -> say("有雷雨。先在这里坐一会儿？","雷声抢了我的开场。等雨小一点吧。",PAUSE,WATCH)
+                sky.wet -> say("带伞了吗？我这边还有位置。","今天的道具清单里，别漏了伞。",HUG,CHECK)
+                forecast.upcoming != null -> say("待会儿可能有雨雪。带上伞吧。","接下来两小时，伞也许要登场了。",WATCH,CHECK)
+                sky.sky == "雾" -> say("雾里，路灯也变柔和了。","今天连街道都有舞台烟雾。",WATCH,THINK)
+                sky.sky == "晴" -> say("有阳光。想把琴拿到窗边。","晴天。帽檐下的光刚刚好。",MUSIC,WATCH)
+                else -> say("今天的云，像揉皱的谱子。","云层后面，藏着谁的聚光灯？",THINK,WATCH)
+            }
+            when {
+                sky.degrees <= 5 -> say("只有$degrees。围巾，别忘了。","$degrees。披肩分你一半。",HUG,REST)
+                sky.degrees >= 30 -> say("$degrees。喝一口水，再继续吧。","$degrees。中场休息，冰水一杯。",PAUSE)
+                else -> say("$degrees。要一起走一段吗？","$degrees。散场后，陪我走走吧。",WATCH,HUG)
+            }
+        } else if (d.company == 3 && d.weather.startsWith("${now.toLocalDate()}|")) {
             val place = d.city.ifBlank { "今天" }
             when (d.weather.substringAfter('|')) {
                 "雨" -> say("$place 有雨。伞，要一起撑吗？", "$place 下雨了。伞下给你留了位置。", HUG, WATCH)
@@ -41,6 +59,11 @@ internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Lon
         in 14..17 -> say("下午好。要听首歌吗？", "下午场，只给你留了座。", MUSIC, WATCH)
         in 18..21 -> say("晚上好。今天辛苦啦。", "晚上好。要看今晚的彩排吗？", WATCH, MUSIC)
         else -> say("夜深了。早点休息吧。", "嘘，今晚就到这里吧。", REST, THINK)
+    }
+    if (d.company == 3) when (now.monthValue * 100 + now.dayOfMonth) {
+        101 -> say("新年第一首，想听什么？","新一年的序幕，准备好了吗？",MUSIC,CHEER)
+        1225 -> say("圣诞快乐。给你留了一块蛋糕。","圣诞夜，送你一场特别演出。",HUG,MUSIC)
+        1231 -> say("今年最后一页了。谢谢你。","最后一幕了。明年也要来哦。",WATCH,HUG)
     }
     if (!d.privateMode) when (scene) {
         Scene.HOME -> say("回来了。今天过得好吗？", "等你很久啦，主角。", WATCH, HUG)

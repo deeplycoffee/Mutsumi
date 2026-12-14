@@ -134,3 +134,8 @@ app/data/Months 在同一 Room 快照内读取 12 个月，BookModel 提供当�
 M15 报表分类计算移到后台。PerformanceTest 位于 app 的 androidTest 源集，仅显式启用，常规运行不造大库。未新增模块或依赖。
 
 M15 第四轮沿用两个模块。BookRoot 中的 BookTabs 统一选中状态和触控尺寸。Reports 中的 datePicker 复用系统日历和资源 values/calendar.xml，离开页面时销毁对话框。Companion 中 Pose 按角色映射 drawable-nodpi，AlbumPrint 复用静态图。BookModel 在后台生成 HistoryPageData，HistoryDao 续载以末行定位。tools/Measure-Scroll.ps1 仅供开发机采集 Android 帧计数，不打包进应用。
+
+## M15 第八轮 · 可选网络与资源
+
+仍为 app → ledger。app/data/Weather 只接收搜索词或城市坐标，使用系统 HTTPS、JSON 与 Open-Meteo，两域名固定、不跟随跳转。新增 INTERNET，不申请定位，不添加 SDK 或后台任务。ui/WeatherPanel 按 RESUMED 和小时边界更新，手选与离线记账互不依赖。免费服务限非商业用途，发行前复核[条款](https://open-meteo.com/en/terms)与[接口](https://open-meteo.com/en/docs)。
+ui/CharacterPack 在 IO 线程校验本地 ZIP、原子替换，界面按需解码，封面只在内存使用负图号。封面偏好保存主题内键，Q 版按既有语义动作对应。文件约定见 [M15](M15.md)。

@@ -1,6 +1,7 @@
 package io.github.deeplycoffee.mutsumi.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -83,20 +84,8 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                 Option(if (d.stage) "Q 版 Mortis" else "Q 版小睦","轻点角色，切换八种动作",d.chibi) { update(d.copy(chibi = it)) }
                 if (d.chibi) Option("微动效","滚动时静止，跟随系统动画设置",d.motion) { update(d.copy(motion = it)) }
                 Option("对白","时段问候与当日收支反馈",d.dialogue) { update(d.copy(dialogue = it)) }
-                if (d.company == 3 && d.dialogue && !d.privateMode) {
-                    Text("今日天气 · 手动选择，次日失效",style = MaterialTheme.typography.labelMedium)
-                    Row {
-                        listOf("关闭","晴","阴","雨","雪").forEach { label ->
-                            TextButton({
-                                update(d.copy(weather = if (label == "关闭") "" else "${java.time.LocalDate.now()}|$label"))
-                            }, Modifier.weight(1f),contentPadding = PaddingValues(0.dp)) {
-                                Text(if (d.weather == "${java.time.LocalDate.now()}|$label") "✓$label" else label)
-                            }
-                        }
-                    }
-                    OutlinedTextField(d.city,{ update(d.copy(city = it.take(16))) },singleLine = true,
-                        label = { Text("城市（选填，随备份保存）") })
-                }
+                PackControls()
+                if (d.company == 3 && !d.privateMode) WeatherPanel(d,update)
             }
             Option("触觉反馈","切换页面、打开快记和保存成功",d.touch) { update(d.copy(touch = it)) }
         }
@@ -123,7 +112,18 @@ internal enum class Pose(val daily: Int, val stage: Int, val quiet: String, val 
 internal fun Chibi(pose: Pose, modifier: Modifier, beret: Boolean = LocalStyle.current == "Mortis·舞台",
                    describe: Boolean = false) {
     val label = if (beret) "墨提斯 · ${pose.theatre}" else "小睦 · ${pose.quiet}"
-    Image(painterResource(pose.image(beret)), label.takeIf { describe }, modifier)
+    val id = pose.image(beret)
+    val pack = CharacterPack.active
+    key(pack,id) {
+        val custom by produceState<android.graphics.Bitmap?>(null) {
+            if (id in pack.files) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                CharacterPack.decode(id)
+            }
+        }
+        val sprite = custom
+        if (sprite != null) Image(sprite.asImageBitmap(),label.takeIf { describe },modifier)
+        else Image(painterResource(id),label.takeIf { describe },modifier)
+    }
 }
 
 @Composable
@@ -157,15 +157,16 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
     if (d.company == 0 || !d.chibi && !d.dialogue) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val last = LocalReading.current
-    val lines = remember(d,scene,now.toLocalDate(),now.hour,expense,remaining,saved) {
-        readings(d,now,scene,expense,remaining,saved)
+    val weather = if (d.company == 3 && !d.privateMode) LocalWeather.current?.now else null
+    val lines = remember(d,weather,scene,now.toLocalDate(),now.hour,expense,remaining,saved) {
+        readings(d,now,scene,expense,remaining,saved,weather)
     }
     var line by remember(lines,last) { mutableStateOf(lines.nextReading(last.value)) }
     SideEffect { last.value = line }
     val message = line.text
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
         .clickable(onClickLabel = if (d.dialogue) "换一句" else "换个动作") {
-            line = readings(d,LocalDateTime.now(),scene,expense,remaining,saved).nextReading(line)
+            line = readings(d,LocalDateTime.now(),scene,expense,remaining,saved,weather).nextReading(line)
         }.padding(horizontal = Margin, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (d.chibi) {

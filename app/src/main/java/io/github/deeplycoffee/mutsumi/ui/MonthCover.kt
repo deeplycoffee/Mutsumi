@@ -94,6 +94,9 @@ internal fun MonthCover(
                 Text(expense, color = Color.White, style = AmountStyle.copy(
                     fontSize = if (expense.length > 10) 22.sp else if (roomy()) 38.sp else 32.sp))
             }
+            if (!display.privateMode && month == current && display.company == 3) LocalWeather.current?.now?.let { sky ->
+                WeatherSummary(sky)
+            }
             Spacer(Modifier.height(10.dp))
         }
     }

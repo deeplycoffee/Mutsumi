@@ -24,9 +24,11 @@ import io.github.deeplycoffee.mutsumi.feature.entry.EntryPanel
 
 @Composable
 internal fun BookRoot(model: BookModel) {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    if (model.display.company > 0) LaunchedEffect(app) { CharacterPack.load(app) }
     FollowCover(model)
     var page by rememberSaveable { mutableStateOf(Page.Home) }
-    CompositionLocalProvider(LocalSymbol provides model.selection.symbol,
+    CompositionLocalProvider(LocalWeather provides weatherSession(model.display), LocalSymbol provides model.selection.symbol,
         LocalReading provides remember(model.selection, model.display.privateMode) { LastReading() }) {
         key(model.selection) { BookPages(model, page) { page = it } }
     }

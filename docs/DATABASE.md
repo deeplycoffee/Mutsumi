@@ -153,3 +153,7 @@ M15 界面复核后新增 display.stageFolded 布尔值，旧版折叠状态为�
 M15 第三轮继续使用 display 偏好文件。日常与雨音共用 cover，8 为小满，6 仍为折叠，7 仍为旧值回退。stageCover 独立，0 轮播、1～6 固定，stageFolded 保留。dailyRotation 和 stageRotation 分别存各自作品编号的字符串集合，缺失、空或全部无效均用该组全选。随已有偏好备份恢复，不改 Room 和账务数据。
 
 M15 第七轮无表结构变化。display 文件内 maskHome、sumCategories、dailyCategories、randomTheme 均为设备内跨账本共享的布尔偏好，默认关闭，与两组选图集合一同备份。图表临时按当前账期和分类计算，不写入余额。今日还可用 = 日初分类余额按含当日的剩余天数向下平分后扣今日净支出，限制在零与实际可用余额之间。日均可用则用扣款后的余额平分。历史最多回溯同一限额周期内七天，按当前设置的上限重算。
+
+## M15 第八轮
+
+Room v11 不变。display 保留小睦 6 折叠、7 旧主题、8 小满，新增 9–12，Mortis 新增 7–10。外部键各为 1000–9999，缺包时跳过，全部不可用时回到内置轮播。偏好随加密备份，noBackupFilesDir 下的 characters.zip 不随账本迁移。weather_local 单独存城市与小时预报，关闭联网清除。仅旧手选天气随 display 迁移，恢复账本不会开启新的联网授权。
