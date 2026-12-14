@@ -21,6 +21,7 @@ import io.github.deeplycoffee.mutsumi.data.Group
 import io.github.deeplycoffee.mutsumi.ledger.Kind
 import io.github.deeplycoffee.mutsumi.ui.*
 import java.time.LocalDate
+import kotlinx.coroutines.flow.catch
 
 internal val modes = linkedMapOf(
     Kind.EXPENSE to "支出", Kind.INCOME to "收入", Kind.TRANSFER to "转账", Kind.REPAYMENT to "还款"
@@ -144,6 +145,12 @@ internal fun QuickFields(model: BookModel) {
     }
     val fee = target == Field.FEE
     var value by remember(target) { mutableStateOf(if (fee) d.fee else d.note) }
+    val suggestShop = target == Field.NOTE && !hidden && scope.personalCny && d.kind == Kind.EXPENSE
+    val rules = if (suggestShop) remember { model.rules.catch { emit(emptyList()) } }.collectAsState(emptyList()).value else emptyList()
+    val suggested = rules.firstOrNull { it.merchant == value.trim() }?.let { rule ->
+        categories.find { it.id == rule.category }
+    }
+    var applySuggestion by remember(value, suggested) { mutableStateOf(d.category == null) }
     fun choose(item: Choice) {
         val next = when (target) {
             Field.SOURCE -> {
@@ -161,12 +168,30 @@ internal fun QuickFields(model: BookModel) {
         title = { Text(target.title) },
         text = {
             when {
-                options == null -> OutlinedTextField(
-                    value, { value = if (fee) it else it.take(160) }, singleLine = fee,
-                    visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
-                    keyboardOptions = KeyboardOptions(keyboardType = if (fee) KeyboardType.Decimal else KeyboardType.Text),
-                    placeholder = { Text(if (fee) "留空表示免手续费" else "写下商家或用途") }
-                )
+                options == null -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(
+                        value, { value = if (fee) it else it.take(160) }, singleLine = fee,
+                        visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
+                        keyboardOptions = KeyboardOptions(keyboardType = if (fee) KeyboardType.Decimal else KeyboardType.Text),
+                        placeholder = { Text(if (fee) "留空表示免手续费" else "写下商家或用途") }
+                    )
+                    if (suggestShop) {
+                        val recent by remember { model.recentShops.catch { } }.collectAsState(emptyList())
+                        val names = (recent + rules.map { it.merchant }).distinct()
+                            .filter { it.contains(value.trim(), ignoreCase = true) && it != value }.take(8)
+                        if (names.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            names.forEach { name -> SuggestionChip({ value = name }, { Text(name) }) }
+                        }
+                        if (suggested != null && suggested.id != d.category) {
+                            Row(Modifier.fillMaxWidth().clickable { applySuggestion = !applySuggestion }.heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(applySuggestion, null)
+                                Text("使用商家分类 · ${suggested.name}", Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
+                }
                 options.isEmpty() -> Text(if (target == Field.CATEGORY) "还没有可用分类" else "请先到设置的账户与分类中新增或恢复。")
                 else -> LazyColumn {
                     items(options, key = { it.id }) { item ->
@@ -196,7 +221,8 @@ internal fun QuickFields(model: BookModel) {
                 }
             }
             if (options == null) TextButton(onClick = {
-                model.updateDraft(if (fee) d.copy(fee = value.trim()) else d.copy(note = value))
+                model.updateDraft(if (fee) d.copy(fee = value.trim()) else d.copy(note = value,
+                    category = suggested?.id?.takeIf { applySuggestion } ?: d.category))
                 field = null
             }) { Text("确定") }
         },

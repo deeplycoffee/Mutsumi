@@ -6,16 +6,23 @@ import java.time.LocalDateTime
 
 internal enum class Scene { HISTORY, HOME, REPORT, ENTRY, REVIEW, DONE }
 
-internal data class LineReading(val text: String, val pose: Pose, val weather: Boolean = false)
+internal data class LineReading(val text: String, val pose: Pose, val weather: Boolean = false,
+    val action: SceneAction? = null, val reminder: Boolean = false)
 
 internal class ReadingHistory {
     private val recent = ArrayDeque<LineReading>()
 
-    fun choose(pool: List<LineReading>): LineReading =
-        pool.nextReading(recent.lastOrNull(),recent.map { it.text })
+    private var remindedAt: Long? = null
+
+    fun choose(pool: List<LineReading>): LineReading {
+        val cooling = remindedAt?.let { System.nanoTime() - it < 30L * 60 * 1_000_000_000 } == true
+        val available = if (cooling) pool.filterNot { it.reminder }.ifEmpty { pool } else pool
+        return available.nextReading(recent.lastOrNull(),recent.map { it.text })
+    }
 
     fun shown(line: LineReading) {
         if (recent.lastOrNull() == line) return
+        if (line.reminder) remindedAt = System.nanoTime()
         recent.addLast(line)
         if (recent.size > 4) recent.removeFirst()
     }
@@ -32,7 +39,7 @@ internal fun List<LineReading>.nextReading(last: LineReading?, recent: List<Stri
 
 internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Long? = null,
                       remaining: Long? = null, saved: Boolean = false,
-                      forecast: io.github.deeplycoffee.mutsumi.data.WeatherNow? = null) = buildList {
+                      forecast: io.github.deeplycoffee.mutsumi.data.WeatherNow? = null, periodStart: Boolean = false) = buildList<LineReading> {
     fun say(daily: String, stage: String, vararg poses: Pose) {
         for (pose in poses) add(LineReading(if (d.stage) stage else daily, pose))
     }
@@ -46,12 +53,15 @@ internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Lon
     if (!d.privateMode) {
         if (saved && d.company == 3) say("嗯，刚才那笔记好了。", "记好了。漂亮的收尾！", CHEER)
         if (expense != null && expense < 0) say("今天的退款比支出多。", "今天退款反超支出了。", CHECK, THINK)
+        val beforeBudget = size
         when {
             remaining == null -> Unit
             remaining < 0 -> say("本期已超预算。一起看看吧。", "本期超预算了。先看看明细？", CHECK, WATCH)
             remaining == 0L -> say("本期预算刚好用完了。", "本期额度用完了。先歇一幕？", THINK, WATCH)
             else -> say("本期还有余量。慢慢安排。", "预算还有余地，留给哪一幕？", WATCH, CHECK)
         }
+        if (periodStart && d.company == 3) say("新账期开始了。留一点给自己吧。", "新账期，先给喜欢的事留一份？", CHECK)
+        for (index in beforeBudget until size) this[index] = this[index].copy(reminder = true)
         if (d.company == 3 && forecast != null) {
             addAll(weatherReadings(d,forecast).map { it.copy(weather = true) })
         } else if (d.company == 3 && d.weather.startsWith("${now.toLocalDate()}|")) {
@@ -98,6 +108,23 @@ internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Lon
         Scene.HISTORY -> say("翻一页。还有些小事想起来了。","你还记得那天吗？",CHECK)
         Scene.HOME -> say("今天也来了。", "坐这里，旁边的位置一直空着。",WATCH)
         Scene.DONE -> Unit
+    }
+    fun act(action: SceneAction, pose: Pose, daily: String, stage: String) {
+        add(LineReading(if (d.stage) stage else daily, pose, action = action))
+    }
+    if (d.company >= 2) {
+        if (now.hour !in 6..21) act(SceneAction.YAWN, REST, "眼睛有点酸了……你呢？", "困的是她。好吧，我也是。")
+        if (now.dayOfWeek.value >= 6 || now.hour in 11..16)
+            act(SceneAction.TREAT, HUG, "面包刚出炉。分你一半。", "这颗樱桃可要留给我。")
+        else act(SceneAction.LISTEN, MUSIC, "左边的耳机，给你。", "帽檐歪了？这样正好。")
+        act(SceneAction.DREAM, THINK, "想安静一会儿。一起吗？", "嗯？我在等你往下说。")
+        if (!d.privateMode) when (scene) {
+            Scene.REVIEW, Scene.ENTRY -> act(SceneAction.COUNT, CHECK, "一笔一笔，写在这里。", "让我再数一遍。")
+            Scene.REPORT -> act(SceneAction.COUNT, CHECK, "花得最多的是哪一类呢？", "每一枚都有去处。来看看？")
+            Scene.HISTORY -> act(SceneAction.PEEK, WATCH, "你在找哪一天？", "翻到哪一页了？让我也看看。")
+            Scene.HOME -> act(SceneAction.PEEK, WATCH, "听到脚步声了。", "被你发现了。")
+            Scene.DONE -> Unit
+        }
     }
     say("刚学了一小段。想听吗？", "面具后面，猜猜是什么表情？", MUSIC)
     say("黄瓜长大了一点点。", "她说，今天也要陪你。", HUG)

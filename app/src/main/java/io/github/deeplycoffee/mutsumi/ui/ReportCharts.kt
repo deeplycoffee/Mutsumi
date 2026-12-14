@@ -44,7 +44,7 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
     fun inspect(s: Segment) = open(model.categoryName(s.key) + "\n" + report.span.label(),s.rows)
     val ring: @Composable () -> Unit = {
         Box(Modifier.size(if (roomy()) 174.dp else 150.dp),contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().pointerInput(slices) {
+            Canvas(Modifier.fillMaxSize().pointerInput(slices,report.span) {
                 detectTapGestures { tap ->
                     val delta = tap - Offset(size.width / 2f, size.height / 2f)
                     if (delta.getDistance() < size.width * .35f || sum == 0L) open("净支出\n${report.span.label()}",report.expenses)
@@ -111,7 +111,7 @@ internal fun SixMonths(points: List<MonthPoint>, numbers: Boolean, jump: (String
     val colors = MaterialTheme.colorScheme
     val income = colors.primary
     val expense = if (income == Peacock) Color(0xFF907FAB) else Mist
-    var chosen by rememberSaveable { mutableIntStateOf(5) }
+    var chosen by rememberSaveable(points.last().month) { mutableIntStateOf(5) }
     val point = points[chosen]
     val large = LocalDensity.current.fontScale > 1.2f
     Column {
@@ -161,12 +161,16 @@ internal fun SixMonths(points: List<MonthPoint>, numbers: Boolean, jump: (String
             }
             Row {
                 points.forEachIndexed { i,p ->
-                    Text(p.month.takeLast(2) + "月",Modifier.weight(1f).clickable { chosen = i }.padding(vertical = 14.dp),
+                    Text(p.month.takeLast(2) + "月",Modifier.weight(1f).clickable { chosen = i }.padding(vertical = 6.dp)
+                        .background(if (chosen == i) colors.primaryContainer else Color.Transparent, MaterialTheme.shapes.medium)
+                        .padding(vertical = 8.dp),
                         style = MaterialTheme.typography.labelMedium,textAlign = TextAlign.Center,
                         color = if (chosen == i) colors.primary else colors.onSurfaceVariant)
                 }
             }
         }
+        if (!numbers) Text("滑动选月 · 点金额查看流水", style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
         (if (numbers) points else listOf(point)).forEach { p ->
             if (large || listOfNotNull(p.income,p.expense).any { funds(it,false).length > 11 }) {
                 Column(Modifier.fillMaxWidth().background(colors.surfaceContainer,MaterialTheme.shapes.medium).padding(12.dp)) {

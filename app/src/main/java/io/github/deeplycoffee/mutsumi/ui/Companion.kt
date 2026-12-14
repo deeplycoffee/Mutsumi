@@ -135,6 +135,12 @@ internal fun SceneArt(d: Display, modifier: Modifier, action: SceneAction) {
 }
 
 internal enum class SceneAction(val daily: Int, val stage: Int, val label: String) {
+    LISTEN(R.drawable.mutsumi_scene0, R.drawable.mortis_scene0, "准备好了"),
+    COUNT(R.drawable.mutsumi_scene1, R.drawable.mortis_scene1, "算账"),
+    YAWN(R.drawable.mutsumi_scene2, R.drawable.mortis_scene2, "困了"),
+    PEEK(R.drawable.mutsumi_scene3, R.drawable.mortis_scene3, "探头"),
+    TREAT(R.drawable.mutsumi_scene4, R.drawable.mortis_scene4, "点心"),
+    DREAM(R.drawable.mutsumi_scene5, R.drawable.mortis_scene5, "发呆"),
     SCARF(R.drawable.mutsumi_scarf,R.drawable.mortis_scarf,"裹紧围巾"),
     RAIN(R.drawable.mutsumi_umbrella,R.drawable.mortis_umbrella,"撑伞"),
     AUDIT(R.drawable.mutsumi_audit,R.drawable.mortis_audit,"核对小票"),
@@ -174,23 +180,32 @@ internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
 internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, remaining: Long? = null,
                            saved: Boolean = false, now: LocalDateTime = LocalDateTime.now(),
                            scroll: LazyListState? = null, visible: Boolean = true,
+                           periodStart: Boolean = false,
                            summary: (@Composable () -> Unit)? = null) {
     if (d.company == 0 || !d.chibi && !d.dialogue) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val last = LocalReading.current
     val weather = if (d.company == 3 && !d.privateMode) LocalWeather.current?.now else null
-    val lines = remember(d,weather,scene,now.toLocalDate(),now.hour,expense,remaining,saved) {
-        readings(d,now,scene,expense,remaining,saved,weather)
+    val lines = remember(d,weather,scene,now.toLocalDate(),now.hour,expense,remaining,saved,periodStart) {
+        readings(d,now,scene,expense,remaining,saved,weather,periodStart)
     }
     var line by remember(lines,last) { mutableStateOf(last.choose(lines)) }
     LaunchedEffect(visible,line,last) { if (visible) last.shown(line) }
+    var taps by remember(scene, d.stage) { mutableIntStateOf(0) }
+    var tappedAt by remember { mutableLongStateOf(0L) }
     val message = line.text
     val panel = if (summary == null) Modifier.padding(horizontal = Margin) else Modifier
         .padding(horizontal = Margin).background(MaterialTheme.colorScheme.surfaceContainer,MaterialTheme.shapes.large)
         .padding(horizontal = 8.dp)
     Row(panel.fillMaxWidth().heightIn(min = 48.dp)
         .clickable(onClickLabel = if (d.dialogue) "换一句" else "换个动作") {
-            line = last.choose(readings(d,LocalDateTime.now(),scene,expense,remaining,saved,weather))
+            val time = android.os.SystemClock.uptimeMillis()
+            taps = if (time - tappedAt < 900) taps + 1 else 1
+            tappedAt = time
+            line = if (taps == 3 && d.company >= 2) {
+                if (line.action == SceneAction.PEEK) LineReading(if (d.stage) "帽子都要掉了。" else "……听得到。", Pose.MUSIC, action = SceneAction.LISTEN)
+                else LineReading(if (d.stage) "抓到你了。" else "……我在。", Pose.WATCH, action = SceneAction.PEEK)
+            } else last.choose(lines)
         }.padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (d.chibi) {
@@ -205,7 +220,7 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
                     }
                 }
             }
-            val special = when {
+            val special = line.action ?: when {
                 line.weather && weather != null -> weatherAction(weather)
                 line.pose == Pose.REST && scene == Scene.HISTORY -> SceneAction.SLEEP
                 line.pose == Pose.CHECK && (scene == Scene.REVIEW || scene == Scene.REPORT || scene == Scene.HISTORY) -> SceneAction.AUDIT

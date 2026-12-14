@@ -45,6 +45,16 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
         model.records(limit + 1, pending, filter).catch { message = "读取失败，请返回重试" }
     }.collectAsState(null)
     val rows = records.orEmpty()
+    var batch by remember(pending, hidden, filter) { mutableStateOf<List<Candidate>?>(null) }
+    var processed by remember(hidden) { mutableStateOf<List<Candidate>>(emptyList()) }
+    var reverting by remember { mutableStateOf(false) }
+    batch?.let { snapshot ->
+        BatchReview(model, snapshot, { batch = null }) {
+            batch = null
+            processed = it
+            message = null
+        }
+    }
     val front = rows.firstOrNull()?.takeIf { pending && !hidden && filter in listOf(0, 2) && it.quickAccount(model.choices) != null }
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
@@ -54,7 +64,34 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
             if (pending) BookTabs(listOf("全部", "疑似重复", "待补全", "退款"), filter) {
                 filter = it; limit = 30
             } else TextButton({ clear = true }) { Text("清空已处理记录") }
-            if (pending && filter in listOf(0, 2)) InstantDeck(model, front, Modifier.padding(vertical = 8.dp), compare = true)
+            if (pending && !hidden && model.selection.personalCny) {
+                val eligible = rows.take(limit).filter { it.quickAccount(model.choices) != null }
+                if (eligible.size > 1 || processed.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (processed.isNotEmpty()) {
+                        Text("${processed.first().state} ${processed.size} 笔", style = MaterialTheme.typography.bodyMedium)
+                        TextButton({
+                            reverting = true
+                            scope.launch {
+                                message = try {
+                                    model.undoReviews(processed)
+                                    "已退回待确认"
+                                } catch (_: Exception) { "无法整批撤回，请到识别记录核对" }
+                                processed = emptyList()
+                                reverting = false
+                            }
+                        }, enabled = !reverting) { Text("整批撤回") }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (eligible.size > 1) TextButton({ batch = eligible }, enabled = !reverting) { Text("批量处理") }
+                }
+            }
+            if (pending && filter in listOf(0, 2)) {
+                val advance: ((Candidate?) -> Unit)? = if (rows.size <= 1) null else { paired ->
+                    selected = rows.drop(1).firstOrNull { it.id != paired?.id }
+                    message = "已记入流水"
+                }
+                InstantDeck(model, front, Modifier.padding(vertical = 8.dp), compare = true, advance = advance)
+            }
             val d = model.display
             if (d.company >= 2 && pending && rows.isNotEmpty() && !hidden) key(filter) {
                 if (filter == 1 && d.chibi) PeekDivider()
@@ -146,13 +183,20 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
             scope.launch { runCatching { model.clearRecords() }.onFailure { message = "清空失败" } }
         }) { Text("清空") } }, dismissButton = { TextButton({ clear = false }) { Text("取消") } })
     if (!hidden) selected?.let { row ->
-        Review(model, row) { selected = null; message = it }
+        key(row.id) {
+            val next: ((Candidate?) -> Unit)? = if (!pending || rows.size <= 1) null else { paired ->
+                selected = rows.firstOrNull { it.id != row.id && it.id != paired?.id }
+                message = "已记入流水"
+            }
+            Review(model, row, next = next) { selected = null; message = it }
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) {
+internal fun Review(model: BookModel, row: Candidate, initialShop: String? = null,
+                    next: ((Candidate?) -> Unit)? = null, close: (String?) -> Unit) {
     val choices = model.choices.filterNot { it.archived }
     val accounts = choices.filter { it.type.account }
     val categories = choices.filter { it.type == if (row.income) Group.INCOME else Group.EXPENSE }
@@ -185,7 +229,10 @@ internal fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) 
         if (minor == null) remember { mutableStateOf<List<EntryRow>?>(emptyList()) }
         else remember { model.matches(row, minor).catch { error = "比对失败，请返回重试" } }.collectAsState(null)
     }
-    fun submit(ignore: Boolean) {
+    LaunchedEffect(initialShop, rules) {
+        if (initialShop != null && (shop.isBlank() || shop == initialShop) && !chosenCategory) changeShop(initialShop)
+    }
+    fun submit(ignore: Boolean, advance: Boolean = false) {
         if (busy) return
         val money = if (ignore) null else runCatching { Money.parse(amount) }.getOrNull()
         if (!ignore && row.refund && (original == null || money == null || money.minor > original!!.remaining)) {
@@ -199,7 +246,10 @@ internal fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) 
         busy = true
         scope.launch {
             runCatching { model.resolve(row, money, account.orEmpty(), category, rule, original?.entry?.id, matches.orEmpty().map { it.id }, paired, shop.takeUnless { row.refund }) }
-                .onSuccess { close(if (!it) "记录已变化，请重新核对" else if (ignore) "已忽略" else "已记入流水") }
+                .onSuccess {
+                    if (it && advance && next != null) next(paired)
+                    else close(if (!it) "记录已变化，请重新核对" else if (ignore) "已忽略" else "已记入流水")
+                }
                 .onFailure { error = "未保存，请检查账户和分类后重试"; busy = false }
         }
     }
@@ -271,10 +321,77 @@ internal fun Review(model: BookModel, row: Candidate, close: (String?) -> Unit) 
             Button({ submit(false) }, Modifier.fillMaxWidth(), enabled = !busy && matches != null) {
                 Text(if (!matches.isNullOrEmpty()) "分别保留" else "确认入账")
             }
+            if (next != null && matches?.isEmpty() == true) OutlinedButton(
+                { submit(false, advance = true) }, Modifier.fillMaxWidth(), enabled = !busy
+            ) { Text("入账并继续") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton({ submit(true) }, enabled = !busy) { Text("忽略此提醒") }
                 TextButton({ close(null) }, enabled = !busy) { Text("返回") }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BatchReview(model: BookModel, rows: List<Candidate>, close: () -> Unit, done: (List<Candidate>) -> Unit) {
+    val selected = remember { mutableStateListOf<Candidate>() }
+    var category by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(onDismissRequest = { if (!busy) close() },
+        containerColor = MaterialTheme.colorScheme.surface,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = Margin)) {
+            Text("已选 ${selected.size} 笔", style = MaterialTheme.typography.titleLarge)
+            Text(error ?: "最多选择 30 笔即时支出，同额请逐笔核对。",
+                color = if (error == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium)
+            LazyColumn(Modifier.weight(1f, fill = false).padding(vertical = 8.dp)) {
+                items(rows, key = { it.id }) { row ->
+                    val checked = row in selected
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !busy && (checked || selected.size < 30)) {
+                        if (checked) selected.remove(row) else selected.add(row)
+                    }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked, null)
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            val account = row.quickAccount(model.choices)?.name.orEmpty()
+                            Text(row.merchant ?: row.source.title)
+                            Text(if (row.merchant == null && row.source.title.startsWith(account)) stamp(row.time,row.zone)
+                                else "$account · ${stamp(row.time,row.zone)}",
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                        MoneyText(yuan(requireNotNull(row.minor), false), false)
+                    }
+                    HorizontalDivider()
+                }
+            }
+            ExpensePicker(model, category) { category = it }
+            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val enabled = selected.isNotEmpty() && !busy
+                OutlinedButton({ confirm = "忽略" }, Modifier.weight(1f), enabled = enabled) { Text("忽略") }
+                Button({ confirm = "入账" }, Modifier.weight(1f), enabled = enabled && category != null) { Text("分类入账") }
+            }
+        }
+    }
+    confirm?.let { action ->
+        val choice = category.takeIf { action == "入账" }
+        AlertDialog(onDismissRequest = { confirm = null }, title = { Text("${action}所选 ${selected.size} 笔？") },
+            text = { Text(if (choice == null) "忽略后不计入收支。" else "按各自账户记入「${model.categoryName(choice)}」，不改商家记忆。") },
+            dismissButton = { TextButton({ confirm = null }) { Text("取消") } },
+            confirmButton = { TextButton({
+                confirm = null
+                busy = true
+                val snapshot = selected.toList()
+                scope.launch {
+                    try { done(model.reviewBatch(snapshot, choice)) }
+                    catch (_: Exception) {
+                        error = "未处理。请返回检查重复项、账户或已变化的记录。"
+                        busy = false
+                    }
+                }
+            }) { Text("确认$action") } })
     }
 }

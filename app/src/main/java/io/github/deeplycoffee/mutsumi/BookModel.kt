@@ -235,6 +235,20 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         return posted
     }
 
+    suspend fun reviewBatch(rows: List<Candidate>, category: String?): List<Candidate> {
+        check(!display.privateMode && selection.personalCny)
+        val result = withContext(Dispatchers.IO) { app.database.reviewBatch(rows, category) }
+        invalidateHistory()
+        rows.forEach { reminder.dismiss(it.id) }
+        return result
+    }
+
+    suspend fun undoReviews(rows: List<Candidate>) {
+        check(!display.privateMode && selection.personalCny)
+        withContext(Dispatchers.IO) { app.database.undoReviews(rows) }
+        invalidateHistory()
+    }
+
     val pending = observeInbox { count() }
     val rules = observeInbox { rules() }
     fun records(limit: Int, pendingOnly: Boolean, filter: Int = 0) = observeInbox {
@@ -597,7 +611,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun save() {
+    fun save(again: Boolean = false) {
         if (!editing || saving || !ready || unavailable) return
         val money = try {
             Money.parse(amount,selection.currency)
@@ -626,8 +640,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
                 }
                 preferences.edit().putString(accountKey, request.account).apply()
                 reopenAfter = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout()
-                draft = Draft()
-                editing = false
+                draft = if (again) Draft(account = request.account, date = draft.date, kind = draft.kind) else Draft()
+                editing = again
                 amount = ""
             } catch (cancelled: CancellationException) {
                 throw cancelled

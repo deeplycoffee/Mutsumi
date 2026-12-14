@@ -190,6 +190,18 @@ class CompanionTest {
         }
     }
 
+    @Test fun scenesRespectPrivacyAndCoolDownBudgetHints() {
+        val lines = readings(display, morning, Scene.REPORT, remaining = -1, periodStart = true)
+        assertTrue(lines.any { it.action == SceneAction.COUNT })
+        assertTrue(lines.any { it.action == SceneAction.TREAT })
+        val history = ReadingHistory()
+        history.shown(lines.first { it.reminder })
+        repeat(20) { assertFalse(history.choose(lines).reminder) }
+        val night = readings(display.copy(privateMode = true), morning.withHour(23), Scene.HOME, remaining = -1, periodStart = true)
+        assertFalse(night.any { it.reminder })
+        assertTrue(night.any { it.action == SceneAction.YAWN })
+    }
+
     @Test fun shortHistoryAvoidsRepeatingTheLastFourPhrasesWhenPossible() {
         val history = ReadingHistory()
         val pool = Pose.entries.map { LineReading(it.name,it) }

@@ -1,6 +1,12 @@
 package io.github.deeplycoffee.mutsumi
 
 import android.os.SystemClock
+import io.github.deeplycoffee.mutsumi.capture.PaymentParser
+import io.github.deeplycoffee.mutsumi.capture.Source
+import io.github.deeplycoffee.mutsumi.data.receive
+import io.github.deeplycoffee.mutsumi.data.resolve
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import androidx.lifecycle.ViewModelProvider
 import io.github.deeplycoffee.mutsumi.ui.Pose
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
@@ -39,6 +45,50 @@ class NavigationTest {
         var node = find(label)
         while (!node.isClickable) node = checkNotNull(node.parent) { "$label 不可点击" }
         assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    @Test fun batchSheetCanIgnoreAndReturnTwoAlerts() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookApplication
+        val queue = app.database.inbox()
+        val previousInfo = automation.serviceInfo
+        val ids = runBlocking {
+            check(queue.count().first() == 0) { "需要空白测试账本" }
+            listOf(28, 12).map { amount ->
+                val event = PaymentParser.parse(Source.WeChat, "sample-$amount", System.currentTimeMillis(),
+                    Source.WeChat.title, "已支付¥$amount.00")
+                checkNotNull(app.database.receive(checkNotNull(event))).id
+            }
+        }
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                click("设置")
+                click("待确认")
+                click("批量处理")
+                find("已选 0 笔")
+                click("¥28.00")
+                click("¥12.00")
+                find("已选 2 笔")
+                click("忽略")
+                click("确认忽略")
+                runBlocking {
+                    kotlinx.coroutines.withTimeout(5000) { queue.count().first { it == 0 } }
+                }
+                automation.waitForIdle(150, 3000)
+                click("整批撤回")
+                find("已退回待确认")
+                runBlocking { assertEquals(2, queue.count().first()) }
+            }
+        } finally {
+            automation.serviceInfo = previousInfo
+            runBlocking {
+                ids.mapNotNull { queue.find(it) }.filter { it.state == "待确认" }.forEach {
+                    app.database.resolve(it, null, "", null, false)
+                }
+            }
+        }
     }
 
     @Test fun paydayPreviewCancelApplyAndRecreate() {

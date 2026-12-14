@@ -78,7 +78,7 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, totals: MonthlyTotal
             }
         }
         if (d.company == 3 && (d.dialogue || d.chibi)) {
-            CompanionLine(d,Scene.HOME,remaining = (combined ?: totals).remaining,
+            CompanionLine(d,Scene.HOME,periodStart = day == span.start,remaining = (combined ?: totals).remaining,
                 summary = summary.takeIf { showGuide })
         } else if (showGuide) {
             Column(Modifier.padding(horizontal = Margin).fillMaxWidth()

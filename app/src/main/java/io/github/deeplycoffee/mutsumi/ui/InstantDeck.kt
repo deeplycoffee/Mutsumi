@@ -2,6 +2,8 @@ package io.github.deeplycoffee.mutsumi.ui
 
 import android.os.SystemClock
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,9 +19,11 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun InstantDeck(model: BookModel, row: Candidate?, modifier: Modifier = Modifier, compare: Boolean = false) {
+internal fun InstantDeck(model: BookModel, row: Candidate?, modifier: Modifier = Modifier, compare: Boolean = false,
+                        advance: ((Candidate?) -> Unit)? = null) {
     if (model.display.privateMode) return
     var previous by remember { mutableStateOf<Candidate?>(null) }
+    var suggested by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<Candidate?>(null) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -55,6 +59,16 @@ internal fun InstantDeck(model: BookModel, row: Candidate?, modifier: Modifier =
                             fontSize = if (row.minor >= 100000000) 23.sp else 34.sp))
                         if (row.merchant != null) Text(row.merchant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text("从${account.name}支出 · $hint", style = MaterialTheme.typography.bodyMedium)
+                        if (ready && compare && row.merchant == null) {
+                            val shops by remember { model.recentShops.catch { emit(emptyList()) } }.collectAsState(emptyList())
+                            if (shops.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("最近", style = MaterialTheme.typography.labelMedium)
+                                shops.forEach { shop ->
+                                    SuggestionChip({ suggested = shop; detail = row }, { Text(shop) }, enabled = !busy)
+                                }
+                            }
+                        }
                         if (ready) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             picks.orEmpty().forEachIndexed { index, pick ->
                                 val accent = index == 0 && pick.reason != null
@@ -102,6 +116,17 @@ internal fun InstantDeck(model: BookModel, row: Candidate?, modifier: Modifier =
         }
     }
     detail?.let { item ->
-        Review(model, item) { detail = null; message = it.orEmpty() }
+        val next = advance?.let { proceed ->
+            { paired: Candidate? ->
+                suggested = null
+                detail = null
+                proceed(paired)
+            }
+        }
+        Review(model, item, initialShop = suggested, next = next) {
+            suggested = null
+            detail = null
+            message = it.orEmpty()
+        }
     }
 }

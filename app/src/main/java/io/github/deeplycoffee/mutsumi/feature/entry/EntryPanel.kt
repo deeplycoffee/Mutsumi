@@ -34,6 +34,15 @@ internal fun EntryPanel(model: BookModel) {
         }
         if (!roomy() && !model.selection.personalCny && !hidden) Text("${model.bookName} · ${model.selection.currency}", Modifier.padding(horizontal = Margin))
         Modes(model)
+        val saved = model.savedAt
+        var justSaved by remember(saved) { mutableStateOf(false) }
+        LaunchedEffect(saved) {
+            if (saved > 0 && android.os.SystemClock.elapsedRealtime() - saved < 500) {
+                justSaved = true
+                kotlinx.coroutines.delay(1600)
+                justSaved = false
+            }
+        }
         if (roomy()) Spacer(Modifier.height(14.dp))
         Column(
             Modifier.padding(horizontal = Margin).fillMaxWidth(),
@@ -42,6 +51,7 @@ internal fun EntryPanel(model: BookModel) {
             Text(
                 when {
                     hidden -> "••••"
+                    justSaved && amount.isEmpty() -> "已保存"
                     amount.isEmpty() -> "${model.selection.symbol} 0.00"
                     else -> "${model.selection.symbol} $amount"
                 },
@@ -70,12 +80,20 @@ internal fun EntryPanel(model: BookModel) {
             }
         }
         AmountPad(!model.saving, model::press, model::clearAmount)
-        Button(
-            shape = MaterialTheme.shapes.large,
-            onClick = { model.save() },
-            enabled = !model.saving && model.ready && !model.unavailable,
-            modifier = Modifier.padding(horizontal = Margin, vertical = if (roomy()) 12.dp else 6.dp).fillMaxWidth().heightIn(min = if (roomy()) 60.dp else 52.dp)
-        ) { Text(if (model.saving) "保存中…" else "保存${modes[model.draft.kind]}", style = MaterialTheme.typography.bodyLarge) }
+        Row(Modifier.padding(horizontal = Margin, vertical = if (roomy()) 12.dp else 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val enabled = !model.saving && model.ready && !model.unavailable
+            val size = Modifier.weight(1f).heightIn(min = if (roomy()) 60.dp else 52.dp)
+            if (!model.draft.kind.movesFunds) OutlinedButton(
+                onClick = { model.save(again = true) }, enabled = enabled, modifier = size,
+                shape = MaterialTheme.shapes.large
+            ) { Text("保存再记") }
+            Button(
+                shape = MaterialTheme.shapes.large,
+                onClick = { model.save() },
+                enabled = enabled, modifier = size
+            ) { Text(if (model.saving) "保存中…" else "保存${modes[model.draft.kind]}", style = MaterialTheme.typography.bodyLarge) }
+        }
         if (model.unavailable) Text("账本暂时无法打开，请解锁设备后重试。", Modifier.padding(Margin))
     }
 }

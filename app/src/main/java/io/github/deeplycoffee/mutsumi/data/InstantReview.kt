@@ -53,3 +53,21 @@ suspend fun BookDatabase.quickPost(row: Candidate, category: String): Candidate?
     if (!resolve(row, Money(requireNotNull(row.minor), "CNY"), account.id, category, false)) return@withTransaction null
     inbox().find(row.id)
 }
+
+// Null category means an explicit ignore. A failed comparison must roll back the whole selection.
+suspend fun BookDatabase.reviewBatch(rows: List<Candidate>, category: String?): List<Candidate> = withTransaction {
+    require(rows.size in 1..30 && rows.distinctBy { it.id }.size == rows.size)
+    val choices = choices().observe().first()
+    rows.map { row ->
+        require(row.quickAccount(choices) != null)
+        if (category != null) checkNotNull(quickPost(row, category))
+        else {
+            check(resolve(row, null, "", null, false))
+            checkNotNull(inbox().find(row.id))
+        }
+    }
+}
+
+suspend fun BookDatabase.undoReviews(rows: List<Candidate>) = withTransaction {
+    rows.asReversed().forEach { check(undo(it)) }
+}

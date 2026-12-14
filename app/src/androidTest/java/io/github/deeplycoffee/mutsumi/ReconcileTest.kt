@@ -266,6 +266,26 @@ class ReconcileTest {
         assertEquals(3, inbox().count().first())
     }
 
+    @Test fun batchReviewRollsBackStaleTailAndReversesAsOne() = scenario {
+        val first = receive(event("已支付¥28.00"))!!
+        val last = receive(event("已支付¥12.00", offset = -1000))!!
+        val rows = listOf(first, last)
+        assertTrue(runCatching { reviewBatch(listOf(first, last.copy(minor = 1234)), "food") }.isFailure)
+        assertEquals(first, inbox().find(first.id))
+        assertEquals(0L, entries().netExpense("CNY"))
+        val posted = reviewBatch(rows, "food")
+        assertEquals(4000L, entries().netExpense("CNY"))
+        assertTrue(runCatching { reviewBatch(rows, "ride") }.isFailure)
+        assertTrue(runCatching { undoReviews(listOf(first, posted.last())) }.isFailure)
+        assertEquals(4000L, entries().netExpense("CNY"))
+        undoReviews(posted)
+        assertEquals(0L, entries().netExpense("CNY"))
+        val ignored = reviewBatch(rows.map { inbox().find(it.id)!! }, null)
+        assertEquals(0, inbox().count().first())
+        undoReviews(ignored)
+        assertEquals(2, inbox().count().first())
+    }
+
     @Test fun instantExpenseCanBeReversedAndNeverPostsTwice() = scenario {
         val row = receive(event("已支付¥28.00"))!!
         val next = receive(event("已支付¥12.00", offset = -1000), now = row.received - 1)!!

@@ -18,6 +18,7 @@ import kotlinx.coroutines.*
 import io.github.deeplycoffee.mutsumi.capture.Payment
 import io.github.deeplycoffee.mutsumi.ledger.Money
 import java.time.*
+import io.github.deeplycoffee.mutsumi.ledger.categoryPercentages
 import kotlinx.coroutines.flow.catch
 import io.github.deeplycoffee.mutsumi.capture.BillFile
 
@@ -103,6 +104,10 @@ internal fun BillImport(model: BookModel, shared: android.net.Uri? = null) {
         var editing by remember { mutableStateOf<Payment?>(null) }
         val selected = remember(input) { mutableStateMapOf<String, Boolean>() }
         val overrides = remember(input) { mutableStateMapOf<String, String?>() }
+        var reviewOnly by remember(sheet) { mutableStateOf(false) }
+        val visibleLines = remember(sheet, reviewOnly) {
+            if (reviewOnly) sheet.lines.filter { it.status == ImportStatus.POSSIBLE } else sheet.lines
+        }
         val sums = remember(sheet) { derivedStateOf { sheet.summary(selected.keys, overrides) } }
         ModalBottomSheet(onDismissRequest = { if (!busy) { file = null; preview = null } },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -134,8 +139,8 @@ internal fun BillImport(model: BookModel, shared: android.net.Uri? = null) {
                         TextButton({
                             if (selected.isEmpty()) selected.putAll(sheet.fresh.associate { it.payment.id to true })
                             else selected.clear()
-                        }, enabled = !busy && (sheet.fresh.isNotEmpty() || selected.isNotEmpty())) {
-                            Text(if (selected.isEmpty()) "选择全部新增" else "清除选择")
+                        }, enabled = !busy && ((!reviewOnly && sheet.fresh.isNotEmpty()) || selected.isNotEmpty())) {
+                            Text(if (selected.isEmpty()) "选择全部新增" else "清除全部选择")
                         }
                         val previewAll = selected.isEmpty()
                         val amounts = sums.value.amounts
@@ -150,21 +155,28 @@ internal fun BillImport(model: BookModel, shared: android.net.Uri? = null) {
                         if (amounts.isNotEmpty()) {
                             val title = if (previewAll) "新增支出" else "已选支出"
                             Text("$title ${yuan(summary.total, false)} · 预估分类", Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
-                            val largest = amounts.values.max().toFloat()
-                            amounts.entries.sortedByDescending { it.value }.forEach { (category, amount) ->
+                            val sorted = amounts.entries.sortedByDescending { it.value }
+                            val shares = categoryPercentages(sorted.map { it.value })
+                            sorted.forEachIndexed { index, (category, amount) ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(model.choices.find { it.id == category }?.name ?: "未分类", Modifier.weight(1f))
+                                    Text("${shares[index]}%  ", style = MaterialTheme.typography.labelMedium)
                                     MoneyText(yuan(amount, false), false)
                                 }
                                 Box(Modifier.fillMaxWidth().height(6.dp).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                                    Box(Modifier.fillMaxWidth(amount / largest).fillMaxHeight()
+                                    Box(Modifier.fillMaxWidth(shares[index] / 100f).fillMaxHeight()
                                         .background(if (category == null) Amber else MaterialTheme.colorScheme.primary))
                                 }
                                 Spacer(Modifier.height(10.dp))
                             }
                         }
                     }
-                    items(sheet.lines, key = { it.payment.id }) { line ->
+                    if (sheet.possible > 0) item {
+                        if (reviewOnly) Text("仅筛选明细，汇总与已选项目不变", style = MaterialTheme.typography.labelMedium)
+                        FilterChip(reviewOnly, { reviewOnly = !reviewOnly },
+                            { Text(if (reviewOnly) "只看疑似重复 · 显示全部" else "只看疑似重复 · ${sheet.possible}") })
+                    }
+                    items(visibleLines, key = { it.payment.id }) { line ->
                         val p = line.payment
                         val checked = p.id in selected
                         HorizontalDivider()
@@ -204,7 +216,7 @@ internal fun BillImport(model: BookModel, shared: android.net.Uri? = null) {
                         work = scope.launch {
                             status = try {
                                 val count = model.queueFile(chosen, categories, account) { status = "已处理 $it 笔" }
-                                "新增待确认 $count 笔，已存在 ${chosen.size - count} 笔"
+                                "新增待确认 $count 笔，已存在 ${chosen.size - count} 笔 · 核对后计入收支"
                             } catch (_: CancellationException) { "已停止，请在批次中核对结果" }
                             catch (_: Exception) { "处理失败，未添加" }
                             work = null
