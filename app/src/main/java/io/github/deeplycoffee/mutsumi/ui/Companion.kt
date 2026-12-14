@@ -130,6 +130,19 @@ internal fun Chibi(pose: Pose, modifier: Modifier, beret: Boolean = LocalStyle.c
 }
 
 @Composable
+internal fun SceneArt(d: Display, modifier: Modifier, action: SceneAction) {
+    val id = if (d.stage) action.stage else action.daily
+    Image(painterResource(id),action.label,modifier)
+}
+
+internal enum class SceneAction(val daily: Int, val stage: Int, val label: String) {
+    SCARF(R.drawable.mutsumi_scarf,R.drawable.mortis_scarf,"裹紧围巾"),
+    RAIN(R.drawable.mutsumi_umbrella,R.drawable.mortis_umbrella,"撑伞"),
+    AUDIT(R.drawable.mutsumi_audit,R.drawable.mortis_audit,"核对小票"),
+    SLEEP(R.drawable.mutsumi_sleep,R.drawable.mortis_sleep,"趴着小憩")
+}
+
+@Composable
 internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
     val d = model.display
     var greeting by remember(d.stage) { mutableStateOf(false) }
@@ -189,11 +202,23 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
                     }
                 }
             }
-            Chibi(line.pose,Modifier.size(if (scroll != null) 60.dp else 48.dp).graphicsLayer {
+            val special = when {
+                line.weather && weather != null -> weatherAction(weather)
+                line.pose == Pose.REST -> SceneAction.SLEEP
+                line.pose == Pose.CHECK && (scene == Scene.REVIEW || scene == Scene.REPORT || scene == Scene.HISTORY) -> SceneAction.AUDIT
+                else -> null
+            }
+            val sprite = Modifier.size(when {
+                scene == Scene.ENTRY -> 60.dp
+                special != null -> 98.dp
+                else -> 84.dp
+            }).graphicsLayer {
                 val amount = if (d.motion && !played && scroll?.isScrollInProgress != true) pose.value else 0f
                 rotationZ = tilt * amount
                 translationY = 5.dp.toPx() * amount - 6.dp.toPx() * kotlin.math.sin(amount * Math.PI).toFloat()
-            },d.stage, describe = true)
+            }
+            if (special != null) SceneArt(d,sprite,special)
+            else Chibi(line.pose,sprite,d.stage,describe = true)
         }
         if (d.dialogue) Text(message,Modifier.padding(start = 10.dp),style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -207,7 +232,7 @@ internal fun QuietCompanion(model: BookModel) {
     val quiet = remember { Pose.entries.filter { it != Pose.CHEER } }
     var pose by remember(d.stage) { mutableStateOf(quiet.random()) }
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp),contentAlignment = Alignment.Center) {
-        Chibi(pose,Modifier.size(60.dp).clickable(onClickLabel = "换个动作") {
+        Chibi(pose,Modifier.size(82.dp).clickable(onClickLabel = "换个动作") {
             pose = quiet.filter { it != pose }.random()
         }, d.stage, describe = true)
     }
@@ -216,10 +241,10 @@ internal fun QuietCompanion(model: BookModel) {
 @Composable
 internal fun PeekDivider(modifier: Modifier = Modifier) {
     val stage = LocalStyle.current == "Mortis·舞台"
-    Box(modifier.fillMaxWidth().height(61.dp),contentAlignment = Alignment.BottomCenter) {
+    Box(modifier.fillMaxWidth().height(76.dp),contentAlignment = Alignment.BottomCenter) {
         HorizontalDivider(Modifier.padding(horizontal = Margin),thickness = .6.dp,
             color = MaterialTheme.colorScheme.primary.copy(alpha = .44f))
         Image(painterResource(if (stage) R.drawable.mortis_peek else R.drawable.mutsumi_peek),
-            null,Modifier.width(108.dp).offset(y = 6.dp).requiredHeight(72.dp))
+            null,Modifier.width(148.dp).offset(y = 5.dp).requiredHeight(99.dp))
     }
 }

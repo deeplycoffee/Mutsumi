@@ -1,7 +1,12 @@
 package io.github.deeplycoffee.mutsumi.ui
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +37,11 @@ internal fun MonthCover(
 ) {
     var choosing by remember { mutableStateOf(false) }
     if (choosing) CoverOverride(display,model::changeDisplay) { choosing = false }
+    var calendar by remember { mutableStateOf(false) }
+    if (calendar) MonthPicker(month, current, { calendar = false }) {
+        calendar = false
+        change(it)
+    }
     val hidden = display.privateMode || display.maskHome
     val expense = totals?.let { funds(it.expense, hidden) } ?: "—"
     fun shift(delta: Long) {
@@ -43,7 +53,7 @@ internal fun MonthCover(
     Cover(art != null, imageId = art ?: R.drawable.rain, motion = display.motion) {
         if (shade && art != null) {
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                listOf(sceneInk.copy(alpha = .65f), sceneInk.copy(alpha = .4f)))))
+                0f to sceneInk.copy(alpha = .46f),.7f to Color.Transparent)))
         }
         Column(Modifier.fillMaxWidth().pointerInput(month) {
             var travel = 0f
@@ -55,62 +65,67 @@ internal fun MonthCover(
                 }
             ) { _, dx -> travel += dx }
         }.padding(horizontal = Margin, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                if (display.privateMode) Spacer(Modifier.weight(1f)) else {
-                    val label = if (currency == "CNY") bookName else "$bookName · $currency"
-                    Column(Modifier.weight(1f).clickable(onClickLabel = "切换账本",onClick = choose)
-                        .heightIn(min = 48.dp),verticalArrangement = Arrangement.Center) {
-                        Text("$label ▾", color = Color.White.copy(alpha = .94f), style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Medium,letterSpacing = .7.sp),
-                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        CoverFlourish()
-                    }
-                }
-                if (!display.privateMode && month == current && display.company > 0) {
-                    val weather = LocalWeather.current
-                    val today = java.time.LocalDate.now()
-                    val sky = weather?.now
-                    if (sky != null) WeatherSummary(sky,display)
-                    else if (weather?.city == null && display.weather.startsWith("$today|"))
-                        Text(display.weather.substringAfter('|'),Modifier.padding(horizontal = 10.dp),color = Color.White)
-                }
-                IconButton(onClick = privacy, enabled = !display.privateMode,modifier = Modifier.background(sceneInk.copy(alpha = .48f),CircleShape)) {
-                    Icon(painterResource(if (hidden) R.drawable.ic_hidden else R.drawable.ic_eye),
-                        if (hidden) "显示汇总金额" else "隐藏汇总金额", modifier = Modifier.size(20.dp), tint = Color.White)
+            if (!display.privateMode) {
+                val label = if (currency == "CNY") bookName else "$bookName · $currency"
+                Column(Modifier.fillMaxWidth(if (art == null) .82f else .65f)
+                    .clickable(onClickLabel = "切换账本",onClick = choose)
+                    .heightIn(min = 48.dp),verticalArrangement = Arrangement.Center) {
+                    Text(label, color = Color.White, style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = FontFamily.Serif,fontWeight = FontWeight.Medium,
+                        fontSize = if (shade) 21.sp else 25.sp,letterSpacing = .6.sp),
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    CoverFlourish()
                 }
             }
-            if (art != null) Spacer(Modifier.height(if (roomy()) 56.dp else 32.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val date = if (month.year == current.year) "${month.monthValue}月" else "${month.year}年${month.monthValue}月"
+            if (art != null) Spacer(Modifier.height(if (roomy()) 30.dp else 14.dp))
+            Row(Modifier.clickable(onClickLabel = "选择月份") { calendar = true }.heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                val date = if (month.year == current.year) "${month.monthValue} 月" else "${month.year} 年 ${month.monthValue} 月"
                 Text(date, color = Color.White,
                     modifier = Modifier.semantics { contentDescription = "${month.year} 年 ${month.monthValue} 月" },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
-                if (!display.folded) Text("  ·  净支出", Modifier.clearAndSetSemantics { },color = Color.White.copy(alpha = .84f),style = MaterialTheme.typography.bodyMedium)
-                IconButton(onClick = { shift(-1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) {
-                    Text("‹", color = Color.White, fontSize = 23.sp)
-                }
-                IconButton(onClick = { shift(1) }, modifier = Modifier.semantics { contentDescription = "下个月" }) {
-                    Text("›", color = Color.White, fontSize = 23.sp)
-                }
+                    style = MaterialTheme.typography.titleMedium)
+                if (!display.folded) Text("  ·  净支出", Modifier.clearAndSetSemantics { },
+                    color = Color.White.copy(alpha = .9f),style = MaterialTheme.typography.titleMedium)
             }
             if (display.folded) {
                 Text("净支出  $expense",color = Color.White,
                     modifier = Modifier.clickable { open(Detail.All) }.heightIn(min = 48.dp))
-                return@Cover
+            } else {
+                if (range != null) Text(range, Modifier.padding(bottom = 6.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }
+                    .semantics { contentDescription = "净支出" }.heightIn(min = 48.dp)) {
+                    Text(buildAnnotatedString {
+                        append(expense)
+                        val small = SpanStyle(fontSize = .68.em)
+                        if (expense.startsWith("¥") || expense.startsWith("￥")) addStyle(small,0,1)
+                        val dot = expense.lastIndexOf('.')
+                        if (dot > 0) addStyle(small,dot,expense.length)
+                    },color = Color.White,style = AmountStyle.copy(
+                        letterSpacing = (-.4).sp,
+                        fontSize = when {
+                            expense.length > 10 -> 22.sp
+                            shade -> 28.sp
+                            roomy() -> 38.sp
+                            else -> 36.sp
+                        }))
+                }
             }
-            if (range != null) Text(range, Modifier.padding(bottom = 6.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
-            Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }
-                .semantics { contentDescription = "净支出" }.heightIn(min = 48.dp)) {
-                Text(expense,color = Color.White,style = AmountStyle.copy(
-                    letterSpacing = (-.4).sp,
-                    fontSize = when {
-                        expense.length > 10 -> 22.sp
-                        shade -> 28.sp
-                        roomy() -> 38.sp
-                        else -> 34.sp
-                    }))
+            if (!display.privateMode && month == current && display.company > 0) {
+                val weather = LocalWeather.current
+                val sky = weather?.now
+                if (sky != null) WeatherSummary(sky,display)
+                else if (weather?.city == null && display.weather.startsWith("${java.time.LocalDate.now()}|")) {
+                    val label = display.weather.substringAfter('|')
+                    Row(Modifier.height(48.dp),verticalAlignment = Alignment.CenterVertically) {
+                        SkyIcon(label,Color.White,20.dp)
+                        Text("  $label",color = Color.White)
+                    }
+                }
             }
-            Spacer(Modifier.height(10.dp))
+        }
+        if (!display.privateMode) IconButton(onClick = privacy,modifier = Modifier.align(Alignment.TopEnd).coverContrast()) {
+            Icon(painterResource(if (hidden) R.drawable.ic_hidden else R.drawable.ic_eye),
+                if (hidden) "显示汇总金额" else "隐藏汇总金额", modifier = Modifier.size(20.dp), tint = Color.White)
         }
         if (art != null && !display.privateMode) ChangeCoverButton(Modifier.align(Alignment.BottomEnd)) { choosing = true }
     }
@@ -133,11 +148,45 @@ internal fun CoverFlourish() {
     }
 }
 
+private fun Modifier.coverContrast() = background(Brush.radialGradient(
+    listOf(Color.Black.copy(alpha = .42f),Color.Transparent)
+))
+
 @Composable
 internal fun ChangeCoverButton(modifier: Modifier, click: () -> Unit) {
-    Box(modifier.padding(end = 10.dp).heightIn(min = 48.dp).clickable(onClickLabel = "临时换封面",onClick = click),
-        contentAlignment = Alignment.Center) {
-        Text("换封面",Modifier.background(sceneInk.copy(alpha = .63f),CircleShape).padding(horizontal = 10.dp,vertical = 5.dp),
-            color = Color.White,style = MaterialTheme.typography.labelMedium)
+    IconButton(click,modifier.coverContrast().semantics { contentDescription = "换封面" }) {
+        Canvas(Modifier.size(22.dp)) {
+            val stroke = Stroke(1.4.dp.toPx())
+            drawRoundRect(Color.White,Offset(0f,3.dp.toPx()),androidx.compose.ui.geometry.Size(size.width,16.dp.toPx()),
+                CornerRadius(4.dp.toPx()),style = stroke)
+            drawCircle(Color.White,2.dp.toPx(),Offset(7.dp.toPx(),8.dp.toPx()))
+            drawLine(Color.White,Offset(3.dp.toPx(),18.dp.toPx()),Offset(14.dp.toPx(),10.dp.toPx()),stroke.width)
+            drawLine(Color.White,Offset(14.dp.toPx(),10.dp.toPx()),Offset(size.width,16.dp.toPx()),stroke.width)
+        }
     }
+}
+
+@Composable
+private fun MonthPicker(month: YearMonth, current: YearMonth, dismiss: () -> Unit, pick: (YearMonth) -> Unit) {
+    var year by remember(month) { mutableIntStateOf(month.year) }
+    AlertDialog(onDismissRequest = dismiss, title = { Text("选择月份") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween,Alignment.CenterVertically) {
+                TextButton({ year-- },enabled = year > 1) { Text("上一年") }
+                Text("$year 年",style = MaterialTheme.typography.titleMedium)
+                TextButton({ year++ },enabled = year < 9998) { Text("下一年") }
+            }
+            (1..12).chunked(3).forEach { row ->
+                Row {
+                    row.forEach {
+                        val item = YearMonth.of(year,it)
+                        TextButton({ pick(item) },Modifier.weight(1f).background(
+                            if (item == month) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            MaterialTheme.shapes.large)) { Text("$it 月") }
+                    }
+                }
+            }
+        }
+    },confirmButton = { TextButton({ pick(current) }) { Text("回到本期") } },
+        dismissButton = { TextButton(dismiss) { Text("取消") } })
 }

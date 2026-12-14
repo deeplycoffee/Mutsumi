@@ -127,7 +127,10 @@ class NavigationTest {
         ActivityScenario.launch(MainActivity::class.java).use { screen ->
             val previous = java.time.YearMonth.now().minusMonths(1)
             val label = "${previous.year} 年 ${previous.monthValue} 月"
-            click("上个月")
+            val current = previous.plusMonths(1)
+            click("${current.year} 年 ${current.monthValue} 月")
+            if (previous.year != current.year) click("上一年")
+            click("${previous.monthValue} 月")
             find(label)
             find("最近流水")
             click("净支出")

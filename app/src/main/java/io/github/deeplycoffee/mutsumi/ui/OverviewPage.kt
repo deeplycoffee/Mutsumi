@@ -200,13 +200,20 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
             return@Column
         }
         val amount = funds(remaining,hidden)
-        Text(amount,Modifier.padding(top = 6.dp),color = if (over) colors.error else colors.primary,
-            style = AmountStyle.copy(fontSize = if (amount.length > 11) 21.sp else 28.sp))
-        Spacer(Modifier.height(9.dp))
-        Box(Modifier.fillMaxWidth().height(7.dp).background(colors.outlineVariant.copy(alpha = .35f),CircleShape)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(if (limit == 0L) 0f else 1f - (totals.fraction ?: 0f)).background(tint,CircleShape))
+
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
+            Text(amount,Modifier.weight(1f),color = if (over) colors.error else colors.primary,
+                style = AmountStyle.copy(fontSize = if (amount.length > 11) 21.sp else 30.sp))
+            if (!hidden) Text("总额 ${funds(limit,false)}",Modifier.widthIn(max = 134.dp),
+                style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
         }
-        if (!hidden) {
+        Box(Modifier.fillMaxWidth().heightIn(min = if (hidden) 9.dp else 23.dp)
+            .background(colors.surfaceContainer,CircleShape),contentAlignment = Alignment.CenterStart) {
+            val fraction = if (limit == 0L) 0f else (1f - (totals.fraction ?: 0f)).coerceIn(0f,1f)
+            Box(Modifier.matchParentSize()) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(tint,CircleShape))
+            }
+            if (hidden) return@Box
             val share = totals.remainingPercent?.removePrefix("-")
             val used = when {
                 over && share != null -> "超出 $share%"
@@ -215,8 +222,9 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
                 remaining > limit -> "退款后余 $share%"
                 else -> "剩余 $share%"
             }
-            Text("$used    ·    总额 ${funds(limit,false)}",Modifier.padding(top = 6.dp),
-                style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
+            val inside = fraction >= .5f
+            Text(used,Modifier.align(if (inside) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 12.dp),
+                style = MaterialTheme.typography.labelMedium,color = if (!inside) colors.onSurface else if (tint == Amber) sceneInk else colors.onPrimary)
         }
     }
 }

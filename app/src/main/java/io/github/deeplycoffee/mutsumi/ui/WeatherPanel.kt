@@ -1,5 +1,15 @@
 package io.github.deeplycoffee.mutsumi.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -104,7 +114,23 @@ private fun WeatherPanel(d: Display, update: (Display) -> Unit) {
     val city = session.city
     val now = session.now
     if (city == null) {
-        Text("选城市后，首页按小时显示天气。丰富档还有天气对白。",style = MaterialTheme.typography.bodyMedium)
+        val manual = d.weather.takeIf { it.startsWith("${java.time.LocalDate.now()}|") }?.substringAfter('|')
+        Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = .56f)))),verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(12.dp)) {
+                Text(manual?.let { "今天 · $it" } ?: "今天的天气",style = MaterialTheme.typography.titleLarge)
+                Text("手动选择仅当天有效。选城市后按小时更新。",Modifier.padding(top = 8.dp),style = MaterialTheme.typography.bodyMedium)
+            }
+            if (d.chibi) {
+                val pose = Modifier.fillMaxWidth(.4f).aspectRatio(1f)
+                when (manual) {
+                    "晴" -> Chibi(Pose.MUSIC,pose,d.stage)
+                    "雪" -> SceneArt(d,pose,SceneAction.SCARF)
+                    "阴" -> SceneArt(d,pose,SceneAction.SLEEP)
+                    else -> SceneArt(d,pose,SceneAction.RAIN)
+                }
+            }
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val today = java.time.LocalDate.now()
             listOf("关闭","晴","阴","雨","雪").forEach { label ->
@@ -181,11 +207,10 @@ internal fun WeatherSummary(sky: WeatherNow, display: Display) {
     var expanded by remember { mutableStateOf(false) }
     val label = if (sky.upcoming != null && !sky.current.wet) "备伞" else sky.current.sky
     val summary = (if (sky.cached) "约 " else "") + label + "  ${sky.current.degrees}°"
-    Box(Modifier.clickable(onClickLabel = "逐小时天气") { expanded = true }
-        .heightIn(min = 48.dp).padding(horizontal = 6.dp),contentAlignment = androidx.compose.ui.Alignment.Center) {
-        Text(summary,Modifier.background(sceneInk.copy(alpha = .54f),MaterialTheme.shapes.extraLarge)
-            .padding(horizontal = 10.dp,vertical = 5.dp),
-            color = androidx.compose.ui.graphics.Color.White,style = MaterialTheme.typography.labelMedium)
+    Row(Modifier.clickable(onClickLabel = "逐小时天气") { expanded = true }.heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SkyIcon(sky.current.sky,Color.White,21.dp)
+        Text(summary,color = Color.White,style = MaterialTheme.typography.titleMedium)
     }
     if (expanded) AlertDialog(onDismissRequest = { expanded = false },title = { Text(sky.city.name) },text = {
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -196,30 +221,88 @@ internal fun WeatherSummary(sky: WeatherNow, display: Display) {
     },confirmButton = { TextButton({ expanded = false }) { Text("知道了") } })
 }
 
+internal fun weatherAction(sky: WeatherNow) = when {
+    sky.current.wet || sky.upcoming != null -> SceneAction.RAIN
+    sky.current.degrees <= 15 -> SceneAction.SCARF
+    else -> null
+}
+
 @Composable
 private fun WeatherBanner(sky: WeatherNow, display: Display) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(colors.surfaceContainerLow,colors.primaryContainer.copy(alpha = .68f))),MaterialTheme.shapes.large)
-        .padding(horizontal = 14.dp,vertical = 10.dp)) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("${sky.current.degrees}°  ${sky.current.sky}",Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineMedium,color = colors.primary)
-            if (display.chibi) PeekDivider(Modifier.width(94.dp))
+    val action = weatherAction(sky)
+    val lines = remember(display,sky) { weatherReadings(display,sky) }
+    var line by remember(lines) { mutableStateOf(
+        if (action != SceneAction.RAIN && sky.current.degrees !in 6..29) lines.last() else lines.first()
+    ) }
+    var alternate by remember(sky) { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().heightIn(min = 150.dp)
+        .background(Brush.verticalGradient(listOf(colors.surface,colors.primaryContainer,colors.surface)))
+        .clickable(enabled = display.chibi || display.company == 3 && display.dialogue,
+            onClickLabel = "换个动作") {
+            alternate = !alternate
+            line = lines.nextReading(line)
+        }) {
+        Canvas(Modifier.matchParentSize()) {
+            for ((x,y) in listOf(.44f to .5f,.6f to .43f,.76f to .33f,.9f to .44f)) {
+                val center = Offset(size.width*x,size.height*y)
+                val radius = size.width*.21f
+                drawCircle(Brush.radialGradient(listOf(colors.surface,Color.Transparent),center,radius),radius,center)
+            }
         }
-        if (display.company == 3 && display.dialogue) {
-            val lines = weatherReadings(display,sky)
-            val emphasis = if (!sky.current.wet && sky.upcoming == null &&
-                (sky.current.degrees <= 5 || sky.current.degrees >= 30)) lines.last() else lines.first()
-            Text(emphasis.text,style = MaterialTheme.typography.bodyMedium)
+        if (display.chibi) {
+            val pose = Modifier.align(Alignment.BottomEnd).fillMaxWidth(.48f).aspectRatio(1f)
+                .offset(y = if (action != null && !alternate) 12.dp else 0.dp)
+            if (action != null && !alternate) SceneArt(display,pose,action)
+            else Chibi(line.pose,pose,display.stage)
+        }
+        Column(Modifier.fillMaxWidth(if (display.chibi) .54f else 1f).align(Alignment.CenterStart)
+            .padding(start = 6.dp,top = 12.dp,bottom = 12.dp)) {
+            Text("${sky.current.degrees}°",style = AmountStyle.copy(fontSize = 52.sp),color = colors.primary)
+            Text(sky.current.sky,style = MaterialTheme.typography.titleLarge)
+            if (display.company == 3 && display.dialogue) {
+                Text(line.text.substringAfter("°C。"),Modifier.padding(top = 8.dp),style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        HorizontalDivider(Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+internal fun SkyIcon(sky: String, tint: Color, edge: Dp) {
+    Canvas(Modifier.size(edge)) {
+        val u = size.width / 24
+        val stroke = Stroke(1.55f*u,cap = StrokeCap.Round)
+        if (sky == "晴") {
+            drawCircle(tint,5*u,style = stroke)
+            repeat(8) {
+                val angle = Math.PI*it/4
+                val ray = Offset(kotlin.math.cos(angle).toFloat(),kotlin.math.sin(angle).toFloat())
+                drawLine(tint,center+ray*(8*u),center+ray*(11*u),stroke.width,StrokeCap.Round)
+            }
+        } else {
+            val cloud = Path().apply {
+                moveTo(6*u,16*u)
+                cubicTo(-1*u,16*u,0f,7*u,6*u,7*u)
+                cubicTo(8*u,0f,18*u,1*u,18*u,8*u)
+                cubicTo(24*u,8*u,24*u,16*u,18*u,16*u)
+                close()
+            }
+            drawPath(cloud,tint,style = stroke)
+            if (sky in listOf("雨","雷雨","雪")) for (x in listOf(7,12,17)) {
+                if (sky == "雪") drawCircle(tint,u,Offset(x*u,20*u))
+                else drawLine(tint,Offset(x*u,19*u),Offset((x-1)*u,22*u),stroke.width,StrokeCap.Round)
+            }
         }
     }
 }
 
 @Composable
 private fun HourlyForecast(sky: WeatherNow) {
-    Text(if (sky.cached) "缓存预报 · 手机时间" else "小时预报 · 手机时间",
-        style = MaterialTheme.typography.titleMedium)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (sky.cached) "缓存预报" else "小时预报",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+        Text("手机时间",color = MaterialTheme.colorScheme.onSurfaceVariant,style = MaterialTheme.typography.labelMedium)
+    }
     Row(Modifier.fillMaxWidth()) {
         sky.hours.forEach { h ->
             val time = java.time.Instant.ofEpochSecond(h.hour*3600).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
@@ -227,7 +310,8 @@ private fun HourlyForecast(sky: WeatherNow) {
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (h == sky.current) "现在" else time.toString(),style = MaterialTheme.typography.bodyMedium)
-                Text(h.sky, color = MaterialTheme.colorScheme.primary)
+                SkyIcon(h.sky,MaterialTheme.colorScheme.primary,31.dp)
+                Text(h.sky,style = MaterialTheme.typography.labelMedium)
                 Text("${h.degrees}°",style = MaterialTheme.typography.titleLarge)
                 h.chance?.let { Text("降水 $it%",style = MaterialTheme.typography.labelMedium) }
             }

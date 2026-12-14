@@ -55,9 +55,16 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
                 filter = it; limit = 30
             } else TextButton({ clear = true }) { Text("清空已处理记录") }
             if (pending && filter in listOf(0, 2)) InstantDeck(model, front, Modifier.padding(vertical = 8.dp), compare = true)
-            if (filter != 1 && model.display.company >= 2 && pending && rows.isNotEmpty() && !hidden &&
-                (front == null || model.display.company == 3)) key(filter) {
-                CompanionLine(model.display, Scene.REVIEW)
+            val d = model.display
+            if (d.company >= 2 && pending && rows.isNotEmpty() && !hidden) key(filter) {
+                if (filter == 1 && d.chibi) PeekDivider()
+                else if (front == null || d.company == 3) {
+                    var greeting by remember { mutableStateOf(false) }
+                    if (d.chibi && !greeting) {
+                        SceneArt(d,Modifier.fillMaxWidth().height(110.dp)
+                            .clickable(onClickLabel = "换个动作") { greeting = true },SceneAction.AUDIT)
+                    } else CompanionLine(d, Scene.REVIEW)
+                }
             }
             if (!pending) SectionLabel("近 30 天及全部待确认")
             message?.let { Text(it) }

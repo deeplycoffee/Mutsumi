@@ -48,11 +48,11 @@ internal fun Comparison(model: BookModel, row: Candidate, matches: List<EntryRow
         }
     }
     Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (model.display.company >= 2 && model.display.chibi) PeekDivider()
         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = Amber.copy(alpha = .20f)) {
-            Text("可能是同一笔$kind", Modifier.padding(12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("可能是同一笔$kind", Modifier.padding(10.dp),style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
-        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest,
+            border = androidx.compose.foundation.BorderStroke(1.dp,colors.outlineVariant)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (matches.size > 1) HistoryPicker("选择已有流水", target?.summary(model) ?: "共 ${matches.size} 笔",
                     matches.map { it.summary(model) + " · " + stamp(it.createdAt, it.zoneId) to it.id }) { selected = it }

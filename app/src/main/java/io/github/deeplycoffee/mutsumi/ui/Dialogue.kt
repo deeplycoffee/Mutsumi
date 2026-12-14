@@ -6,7 +6,7 @@ import java.time.LocalDateTime
 
 internal enum class Scene { HISTORY, HOME, REPORT, ENTRY, REVIEW, DONE }
 
-internal data class LineReading(val text: String, val pose: Pose)
+internal data class LineReading(val text: String, val pose: Pose, val weather: Boolean = false)
 
 internal fun List<LineReading>.nextReading(last: LineReading?): LineReading =
     filter { it.text != last?.text && it.pose != last?.pose }.randomOrNull() ?: random()
@@ -27,7 +27,7 @@ internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Lon
             else -> say("本期还有余量。慢慢安排。", "预算还有余地，留给哪一幕？", WATCH, CHECK)
         }
         if (d.company == 3 && forecast != null) {
-            addAll(weatherReadings(d,forecast))
+            addAll(weatherReadings(d,forecast).map { it.copy(weather = true) })
         } else if (d.company == 3 && d.weather.startsWith("${now.toLocalDate()}|")) {
             val place = d.city.ifBlank { "今天" }
             when (d.weather.substringAfter('|')) {
