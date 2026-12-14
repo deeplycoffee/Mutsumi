@@ -1,6 +1,6 @@
 package io.github.deeplycoffee.mutsumi
 
-import io.github.deeplycoffee.mutsumi.ui.greeting
+import io.github.deeplycoffee.mutsumi.ui.*
 import io.github.deeplycoffee.mutsumi.ui.artId
 import io.github.deeplycoffee.mutsumi.ui.togglePainting
 import java.time.LocalDateTime
@@ -68,5 +68,18 @@ class CompanionTest {
         assertTrue(greeting(display,morning,50,0,false).contains("用完"))
         assertTrue(greeting(Display(),morning.plusHours(12),0,null,false).contains("晚上"))
         assertTrue(greeting(display,morning,50,null,true).contains("记好了"))
+    }
+
+    @Test fun refreshChangesBothWordsAndPose() {
+        for (scene in Scene.entries) {
+            val pool = readings(display, morning, scene, 10, 100)
+            for (last in pool) {
+                val next = pool.nextReading(last)
+                assertNotEquals(last.text, next.text)
+                assertNotEquals(last.pose, next.pose)
+            }
+            val hidden = readings(display.copy(privateMode = true), morning, scene, -1, -1, true)
+            assertEquals(readings(display.copy(privateMode = true), morning, scene), hidden)
+        }
     }
 }

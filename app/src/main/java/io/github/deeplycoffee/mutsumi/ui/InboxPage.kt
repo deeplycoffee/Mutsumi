@@ -29,10 +29,6 @@ import java.time.format.DateTimeFormatter
 internal fun stamp(time: Long, zone: String = ZoneId.systemDefault().id) =
     Instant.ofEpochMilli(time).atZone(ZoneId.of(zone)).format(DateTimeFormatter.ofPattern("MM月dd日 HH:mm"))
 
-@Composable
-internal fun Peek() {
-    Chibi(Pose.CHECK, Modifier.fillMaxWidth().padding(top = 8.dp).height(62.dp))
-}
 
 @Composable
 internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String, back: () -> Unit) {
@@ -59,21 +55,23 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
                 filter = it; limit = 30
             } else TextButton({ clear = true }) { Text("清空已处理记录") }
             if (pending && filter in listOf(0, 2)) InstantDeck(model, front, Modifier.padding(vertical = 8.dp), compare = true)
-            if (front == null && model.display.company >= 2 && model.display.chibi && rows.isNotEmpty()) Peek()
+            if (model.display.company >= 2 && pending && rows.isNotEmpty() && !hidden &&
+                (front == null || model.display.company == 3)) key(filter) {
+                CompanionLine(model.display, Scene.REVIEW)
+            }
             if (!pending) SectionLabel("近 30 天及全部待确认")
             message?.let { Text(it) }
             if (records != null && rows.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 56.dp),horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (model.display.company > 0 && model.display.chibi) {
+                    if (filter == 0 && pending && !hidden) CompanionLine(model.display, Scene.DONE)
+                    else if (model.display.company > 0 && model.display.chibi) {
                         Chibi(if (filter == 0 && pending) Pose.PAUSE else Pose.CHECK,
                             Modifier.size(108.dp,60.dp))
                     }
                     Text(if (filter != 0) "没有符合条件的提醒" else if (pending) "已全部核对" else "暂无识别记录",
                         Modifier.padding(top = 12.dp),style = MaterialTheme.typography.titleMedium)
                     if (filter != 0) TextButton({ filter = 0 }) { Text("查看全部") }
-                    else if (pending && !hidden && model.display.dialogue && model.display.company > 0)
-                        Text("嗯，今天可以歇一会儿了。",Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+
                 }
             }
         }

@@ -55,9 +55,9 @@ internal fun EntryPanel(model: BookModel) {
         }
         if (!hidden && model.draft.note.isNotBlank()) Text(model.draft.note, Modifier.padding(horizontal = Margin), maxLines = 2)
         QuickFields(model)
-        if (roomy() && model.display.company >= 2 && model.display.chibi && !hidden) {
+        if (roomy() && model.display.company >= 2 && !hidden) {
             Box(Modifier.fillMaxWidth().padding(top = 8.dp),contentAlignment = Alignment.Center) {
-                Chibi(if (amount.isBlank()) Pose.WATCH else Pose.THINK,Modifier.size(90.dp,50.dp))
+                CompanionLine(model.display, Scene.ENTRY)
             }
         }
         Spacer(Modifier.weight(1f))

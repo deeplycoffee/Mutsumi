@@ -209,7 +209,7 @@ internal fun History(
                 }
                 if (!selecting && !searching && !filter.active && display.company > 0 &&
                     (display.chibi || display.dialogue) && (display.company > 1 || month == calendar.monthOf(today))) {
-                    item(key = "companion") { HistoryCompanion(model,scroll) }
+                    item(key = "companion") { key(mode,monthText) { HistoryCompanion(model,scroll) } }
                 }
                 if (filter.active || selectedDate != null && mode != "周历") item {
                     Row(Modifier.padding(horizontal = Margin), verticalAlignment = Alignment.CenterVertically) {

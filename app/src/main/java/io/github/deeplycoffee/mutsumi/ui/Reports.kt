@@ -187,6 +187,7 @@ internal fun Reports(model: BookModel) {
                 SixMonths(data.trend, numbers) { month, role -> trend = month to role }
                 HeatCalendar(report, numbers, open)
                 MerchantRank(report, open)
+                if (model.display.company == 3) key(span) { CompanionLine(model.display, Scene.REPORT) }
                 Spacer(Modifier.height(Section))
             }
             trend?.let { (month, role) ->

@@ -75,7 +75,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                 }
             }
             BookTabs(listOf("关闭","克制","适中","丰富"), d.company) { update(d.copy(company = it)) }
-            Text(listOf("隐藏插画、角色和对白","只在本期流水问候","也出现在历史月份和核对页","增加保存反馈和天气问候")[d.company],
+            Text(listOf("隐藏插画、角色和对白","只在本期流水问候","也在历史月份、核对和大屏快记中出现","总览、统计也会出现，可设置天气")[d.company],
                 style = MaterialTheme.typography.bodyMedium)
             if (d.company > 0) {
                 Option("主题插画","总览与主题预览",d.artwork) { update(d.copy(artwork = it)) }
@@ -102,34 +102,8 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
     }
 }
 
-internal fun greeting(d: Display, now: LocalDateTime, expense: Long?, remaining: Long?, saved: Boolean): String {
-    val mortis = d.stage
-    val hello = if (mortis) {
-        if (now.hour in 6..17) "今天的开场，交给我吧。" else "嘘，夜场才刚开始。"
-    } else when (now.hour) {
-        in 5..10 -> "早。今天也慢慢来。"
-        in 11..13 -> "中午好。休息一会儿吧。"
-        in 14..17 -> "下午好。要听首歌吗？"
-        in 18..21 -> "晚上好。今天辛苦啦。"
-        else -> "夜深了。早点休息吧。"
-    }
-    if (d.privateMode) return hello
-    if (saved && d.company == 3) return if (mortis) "记好了。漂亮的收尾！" else "嗯，刚才那笔记好了。"
-    if (expense != null && expense < 0) return "今天的退款比支出多。"
-    if (remaining != null && remaining < 0) return "本期已超预算。一起看看吧。"
-    if (remaining == 0L) return "本期预算刚好用完了。"
-    if (d.company == 3 && d.weather.startsWith("${now.toLocalDate()}|")) {
-        val place = d.city.ifBlank { "今天" }
-        when (d.weather.substringAfter('|')) {
-            "雨" -> return "$place 有雨。记得带伞。"
-            "雪" -> return "$place 下雪了。路上小心。"
-            "阴" -> return "$place 阴天。适合听歌。"
-            "晴" -> return "$place 天晴了。出去走走吧。"
-        }
-    }
-    if (expense != null && expense > 0 && remaining != null) return "今天有支出，本期还有余量。"
-    return hello
-}
+internal class LastReading { var value: LineReading? = null }
+internal val LocalReading = staticCompositionLocalOf { LastReading() }
 
 internal enum class Pose(val daily: Int, val stage: Int, val quiet: String, val theatre: String) {
     WATCH(R.drawable.mutsumi_0, R.drawable.mortis_0, "探头", "托腮"),
@@ -172,42 +146,41 @@ internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
         }
     }
     val saved = model.savedAt > 0 && android.os.SystemClock.elapsedRealtime() - model.savedAt < 60_000
-    val message = greeting(d,now,totals?.first,totals?.second,saved)
-    Row(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 4.dp),
+    CompanionLine(d, Scene.HISTORY, totals?.first, totals?.second, saved, now, scroll, visible)
+}
+
+@Composable
+internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, remaining: Long? = null,
+                           saved: Boolean = false, now: LocalDateTime = LocalDateTime.now(),
+                           scroll: LazyListState? = null, visible: Boolean = true) {
+    if (d.company == 0 || !d.chibi && !d.dialogue) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val last = LocalReading.current
+    val lines = remember(d,scene,now.toLocalDate(),now.hour,expense,remaining,saved) {
+        readings(d,now,scene,expense,remaining,saved)
+    }
+    var line by remember(lines,last) { mutableStateOf(lines.nextReading(last.value)) }
+    SideEffect { last.value = line }
+    val message = line.text
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .clickable(onClickLabel = if (d.dialogue) "换一句" else "换个动作") {
+            line = readings(d,LocalDateTime.now(),scene,expense,remaining,saved).nextReading(line)
+        }.padding(horizontal = Margin, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (d.chibi) {
             val pose = remember { Animatable(0f) }
-            var reaction by remember(message,d.stage) { mutableIntStateOf(0) }
-            var played by remember(message,reaction) { mutableStateOf(false) }
-            val tilt = when {
-                (totals?.second ?: 1) <= 0 -> -6f
-                (totals?.first ?: 0) < 0 -> 5f
-                now.hour in 5..17 -> 3f
-                else -> -3f
-            }
-            if (visible && d.motion && !played && !scroll.isScrollInProgress && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                LaunchedEffect(message,lifecycle,reaction) {
+            var played by remember(line) { mutableStateOf(false) }
+            val tilt = if (line.pose.ordinal % 2 == 0) 4f else -4f
+            if (visible && d.motion && !played && scroll?.isScrollInProgress != true && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                LaunchedEffect(line,lifecycle) {
                     lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         pose.snapTo(1f)
                         try { pose.animateTo(0f,tween(520)) } finally { played = true }
                     }
                 }
             }
-            val initial = when {
-                saved && !d.privateMode -> Pose.CHEER
-                now.hour !in 6..21 -> Pose.REST
-                !d.privateMode && (totals?.second ?: 1) <= 0 -> Pose.THINK
-                now.hour < 10 -> Pose.WATCH
-                now.hour < 12 -> Pose.CHECK
-                now.hour < 14 -> Pose.HUG
-                now.hour < 18 -> Pose.PAUSE
-                else -> Pose.MUSIC
-            }
-            val face = Pose.entries[(initial.ordinal + reaction) % Pose.entries.size]
-            Chibi(face,Modifier.size(60.dp).clickable(onClickLabel = "换个表情") {
-                reaction = (reaction + 1) % Pose.entries.size
-            }.graphicsLayer {
-                val amount = if (d.motion && !played && !scroll.isScrollInProgress) pose.value else 0f
+            Chibi(line.pose,Modifier.size(if (scroll != null) 60.dp else 48.dp).graphicsLayer {
+                val amount = if (d.motion && !played && scroll?.isScrollInProgress != true) pose.value else 0f
                 rotationZ = tilt * amount
                 translationY = 5.dp.toPx() * amount - 6.dp.toPx() * kotlin.math.sin(amount * Math.PI).toFloat()
             },d.stage, describe = true)

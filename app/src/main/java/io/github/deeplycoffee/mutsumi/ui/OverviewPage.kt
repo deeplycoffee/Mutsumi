@@ -125,6 +125,9 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                 else -> {
                     if (filter == null) item {
                         if (model.selection.personalCny && month == current) InstantDeck(model, live, Modifier.padding(horizontal = Margin).padding(top = 12.dp))
+                        if (display.company == 3 && month == current && !display.privateMode) {
+                            CompanionLine(display, Scene.HOME, remaining = data.totals.remaining, scroll = list)
+                        }
                         BudgetMeter(data.totals, display.privateMode) {
                             planning = !display.privateMode
                         }
