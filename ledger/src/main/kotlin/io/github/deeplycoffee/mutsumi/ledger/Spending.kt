@@ -48,6 +48,7 @@ data class Spend(val day: LocalDate, val category: String, val minor: Long)
 
 data class Allowance(val cycle: Cycle, val category: String, val span: Span, val cap: Long, val used: Long) {
     val left = Math.subtractExact(cap, used)
+    val remainingPercent get() = percentOf(left,cap)
     val pressure = if (cap > 0) used.toDouble() / cap else if (used > 0) Double.POSITIVE_INFINITY else 0.0
     val fraction get() = pressure.coerceIn(0.0, 1.0).toFloat()
 }

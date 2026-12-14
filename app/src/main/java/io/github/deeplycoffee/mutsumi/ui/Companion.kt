@@ -77,7 +77,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                 }
             }
             BookTabs(listOf("关闭","克制","适中","丰富"), d.company) { update(d.copy(company = it)) }
-            Text(listOf("隐藏插画、角色和对白","只在本期流水问候","也在历史月份、核对和大屏快记中出现","总览、统计也会出现，可设置天气")[d.company],
+            Text(listOf("隐藏插画、角色和对白","只在本期流水问候","也在历史月份、核对和大屏快记中出现","总览、统计也会出现，天气对白更丰富")[d.company],
                 style = MaterialTheme.typography.bodyMedium)
             if (d.company > 0) {
                 Option("主题插画","总览与主题预览",d.artwork) { update(d.copy(artwork = it)) }
@@ -85,7 +85,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                 if (d.chibi) Option("微动效","滚动时静止，跟随系统动画设置",d.motion) { update(d.copy(motion = it)) }
                 Option("对白","时段问候与当日收支反馈",d.dialogue) { update(d.copy(dialogue = it)) }
                 PackControls()
-                if (d.company == 3 && !d.privateMode) WeatherPanel(d,update)
+                WeatherEntry(d,update)
             }
             Option("触觉反馈","切换页面、打开快记和保存成功",d.touch) { update(d.copy(touch = it)) }
         }

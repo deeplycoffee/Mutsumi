@@ -19,8 +19,11 @@ data class MonthlyTotals(val expense: Long, val income: Long, val limit: Long?, 
     // Only the visual meter is capped. A refund can make net expenditure negative.
     val fraction get() = limit?.let { if (it == 0L) return if (expense > 0) 1f else 0f
         (expense.toDouble() / it).coerceIn(0.0, 1.0).toFloat() }
-    val usedPercent get() = limit?.takeIf { it > 0 }?.let {
-        BigDecimal.valueOf(expense).movePointRight(2)
-            .divide(BigDecimal.valueOf(it), 1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
-    }
+    val usedPercent get() = percentOf(expense,limit)
+    val remainingPercent get() = remaining?.let { percentOf(it,limit) }
+}
+
+internal fun percentOf(amount: Long, cap: Long?) = cap?.takeIf { it > 0 }?.let {
+    BigDecimal.valueOf(amount).movePointRight(2)
+        .divide(BigDecimal.valueOf(it), 1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 }

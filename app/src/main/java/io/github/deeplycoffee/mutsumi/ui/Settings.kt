@@ -117,6 +117,7 @@ internal fun Settings(model: BookModel) {
         }
         Column(Modifier.padding(horizontal = Margin,vertical = 10.dp)) {
             MenuLine("主题与陪伴", themeLabel(display.style), io.github.deeplycoffee.mutsumi.R.drawable.ic_style) { appearance = true }
+            WeatherEntry(display,update)
             Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
             SettingsTitle("记账与核对")
             MenuLine("自动记账", "权限与来源",

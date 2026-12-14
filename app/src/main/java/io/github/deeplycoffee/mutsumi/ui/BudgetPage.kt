@@ -25,6 +25,10 @@ internal val cycles = mapOf(Cycle.MONTH to "每月", Cycle.WORKDAY to "工作日
     Cycle.WEEKEND to "周末每天", Cycle.WEEK to "仅本周", Cycle.REPEAT to "从本周起每周")
 
 @Composable
+private fun balance(item: Allowance) = balance(item.left) +
+    (item.remainingPercent?.let { "  ·  " + it.removePrefix("-") + "%" } ?: "")
+
+@Composable
 private fun balance(left: Long) = if (left < 0) "超出 " + funds(-left,false) else "余 " + funds(left,false)
 
 @Composable
@@ -65,7 +69,7 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, totals: MonthlyTotal
                 }
                 guide.daily?.let { Text("今日限额 · " + balance(it),style = MaterialTheme.typography.bodyMedium) }
                 if (hint != null) {
-                    Text(model.categoryName(hint.category) + " · " + cycles[hint.cycle] + "  " + balance(hint.left),
+                    Text(model.categoryName(hint.category) + " · " + cycles[hint.cycle] + "  " + balance(hint),
                         color = if (hint.left < 0) colors.error else colors.primary,style = MaterialTheme.typography.bodyMedium)
                 }
                 if (combined == null && model.budgetHints && guide.earlyDays > 0) Text("预计提前 ${guide.earlyDays} 天用完预算",
@@ -195,7 +199,7 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
             single?.let { (title, rows) -> Statement(model,title,rows) { single = null } }
             viewing?.let { limit ->
                 Statement(model,model.categoryName(limit.category) + "\n" + limit.span.label() +
-                    "\n限额 " + funds(limit.cap,false) + " · " + balance(limit.left),data.details(limit)) { viewing = null }
+                    "\n限额 " + funds(limit.cap,false) + " · " + balance(limit),data.details(limit)) { viewing = null }
             }
             if (adding != null || editing != null) {
                 PlanEditor(model, day, plans, editing, adding, saving, { editing = null; adding = null }, ::save)
@@ -220,7 +224,7 @@ private fun Meter(model: BookModel, limit: Allowance, inspect: () -> Unit, edit:
                 Box(Modifier.fillMaxHeight().fillMaxWidth(limit.fraction).background(tint,CircleShape))
             }
             Text((if (limit.used < 0) "净退款 " else "已用 ") + funds(kotlin.math.abs(limit.used),false) +
-                " / " + funds(limit.cap,false) + "  ·  " + balance(limit.left) + "  ›",
+                " / " + funds(limit.cap,false) + "  ·  " + balance(limit) + "  ›",
                 Modifier.padding(top = 6.dp),style = MaterialTheme.typography.labelMedium,color = tint)
         }
     }
@@ -368,7 +372,7 @@ internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allow
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (item.cycle == Cycle.MONTH) name else "$name · ${cycles[item.cycle]}",
                         Modifier.weight(1f),style = MaterialTheme.typography.bodyMedium)
-                    if (!hidden) Text(balance(item.left),style = MaterialTheme.typography.labelLarge,
+                    if (!hidden) Text(balance(item),style = MaterialTheme.typography.labelLarge,
                         color = if (item.left < 0) colors.error else colors.onSurface)
                 }
                 LinearProgressIndicator(progress = { if (item.left <= 0) 0f else 1f - item.fraction },

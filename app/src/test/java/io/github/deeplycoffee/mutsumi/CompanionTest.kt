@@ -16,6 +16,16 @@ class CompanionTest {
     private val original = display.copy(dailyRotation = setOf("1","2","3","4","5","8"),
         stageRotation = (1..6).map(Int::toString).toSet())
 
+    @Test fun remainingSharesUseNetSpend() {
+        val day = morning.toLocalDate()
+        val row = Allowance(Cycle.MONTH,"food",Span(day,day.plusDays(1)),300,100)
+        assertEquals("66.7",row.remainingPercent)
+        assertEquals("-10",row.copy(used = 330).remainingPercent)
+        assertEquals("110",row.copy(used = -30).remainingPercent)
+        assertNull(row.copy(cap = 0).remainingPercent)
+        assertEquals("68.5",MonthlyTotals(63050,0,200000).remainingPercent)
+    }
+
     @Test fun hourlyWeatherAndPrivateMode() {
         val city = City("杭州","浙江",30.0,120.0)
         val hours = listOf(ForecastHour(10,33,1,0),ForecastHour(12,20,2,60))

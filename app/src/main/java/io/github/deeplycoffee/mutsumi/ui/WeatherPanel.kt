@@ -1,6 +1,7 @@
 package io.github.deeplycoffee.mutsumi.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -41,7 +42,7 @@ internal fun weatherSession(d: Display): WeatherSession {
     val context = LocalContext.current.applicationContext
     val session = remember(context) { WeatherSession(WeatherStore(context)) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val enabled = d.company == 3 && !d.privateMode
+    val enabled = d.company > 0 && !d.privateMode
     val city = session.city
     LaunchedEffect(enabled,city,lifecycle,session.retry) {
         session.now = null
@@ -66,14 +67,39 @@ internal fun weatherSession(d: Display): WeatherSession {
 }
 
 @Composable
-internal fun WeatherPanel(d: Display, update: (Display) -> Unit) {
+internal fun WeatherEntry(d: Display, update: (Display) -> Unit) {
+    val session = LocalWeather.current ?: return
+    var open by remember { mutableStateOf(false) }
+    val city = session.city
+    val status = when {
+        d.privateMode -> "隐私暂停"
+        d.company == 0 -> "陪伴关闭"
+        city != null -> city.name
+        d.weather.startsWith("${java.time.LocalDate.now()}|") -> "今日 · ${d.weather.substringAfter('|')}"
+        else -> "选择城市"
+    }
+    MenuLine("天气陪伴",status,io.github.deeplycoffee.mutsumi.R.drawable.ic_weather) { open = true }
+    if (open) {
+        AlertDialog(onDismissRequest = { open = false },title = { Text("天气陪伴") },text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                when {
+                    d.privateMode -> Text("隐私模式已暂停天气，关闭隐私模式后可设置。")
+                    d.company == 0 -> TextButton({ update(d.copy(company = 1)) }) { Text("开启克制陪伴并设置天气") }
+                    else -> WeatherPanel(d,update)
+                }
+            }
+        },confirmButton = { TextButton({ open = false }) { Text("完成") } })
+    }
+}
+
+@Composable
+private fun WeatherPanel(d: Display, update: (Display) -> Unit) {
     val session = LocalWeather.current ?: return
     var searching by remember { mutableStateOf(false) }
     val city = session.city
     val now = session.now
-    Text("天气陪伴",style = MaterialTheme.typography.titleMedium)
     if (city == null) {
-        Text("手选仅当天有效。也可以按城市每小时更新。",style = MaterialTheme.typography.bodyMedium)
+        Text("选城市后，首页按小时显示天气。丰富档还有天气对白。",style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val today = java.time.LocalDate.now()
             listOf("关闭","晴","阴","雨","雪").forEach { label ->
@@ -92,7 +118,7 @@ internal fun WeatherPanel(d: Display, update: (Display) -> Unit) {
             else -> "正在更新…"
         },style = MaterialTheme.typography.bodyMedium)
     }
-    Row {
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
         TextButton({ searching = true }) { Text(if (city == null) "开启小时天气" else "更换城市") }
         if (city != null) {
             if (session.failed) TextButton({ session.retry++ }) { Text("重试") }
@@ -149,15 +175,18 @@ private fun WeatherCredit() {
 @Composable
 internal fun WeatherSummary(sky: WeatherNow) {
     var expanded by remember { mutableStateOf(false) }
-    val summary = listOfNotNull(sky.current.sky,"${sky.current.degrees}°C",sky.reminder,
-        if (sky.cached) "缓存" else null).joinToString(" · ")
-    Box(Modifier.fillMaxWidth(.65f).clickable(onClickLabel = "逐小时天气") { expanded = true }
-        .heightIn(min = 48.dp),contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
-        Text("$summary  ›",color = androidx.compose.ui.graphics.Color.White,style = MaterialTheme.typography.labelMedium)
+    val label = if (sky.upcoming != null && !sky.current.wet) "备伞" else sky.current.sky
+    val summary = (if (sky.cached) "约 " else "") + label + "  ${sky.current.degrees}°"
+    Box(Modifier.clickable(onClickLabel = "逐小时天气") { expanded = true }
+        .heightIn(min = 48.dp).padding(horizontal = 6.dp),contentAlignment = androidx.compose.ui.Alignment.Center) {
+        Text(summary,Modifier.background(sceneInk.copy(alpha = .54f),MaterialTheme.shapes.extraLarge)
+            .padding(horizontal = 10.dp,vertical = 5.dp),
+            color = androidx.compose.ui.graphics.Color.White,style = MaterialTheme.typography.labelMedium)
     }
     if (expanded) AlertDialog(onDismissRequest = { expanded = false },title = { Text(sky.city.name) },text = {
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (sky.cached) "缓存预报 · 手机时间" else "小时预报 · 手机时间")
+            sky.reminder?.let { Text(it,color = MaterialTheme.colorScheme.primary) }
             for (h in sky.hours) {
                 val time = java.time.Instant.ofEpochSecond(h.hour*3600).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
                 Text(listOfNotNull("$time  ${h.sky}  ${h.degrees}°C",h.chance?.let { "降水概率 $it%" }).joinToString("    "))

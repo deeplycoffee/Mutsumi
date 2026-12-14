@@ -208,11 +208,13 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
             Box(Modifier.fillMaxHeight().fillMaxWidth(if (limit == 0L) 0f else 1f - (totals.fraction ?: 0f)).background(tint,CircleShape))
         }
         if (!hidden) {
+            val share = totals.remainingPercent?.removePrefix("-")
             val used = when {
+                over && share != null -> "超出 $share%"
                 over -> "已超预算"
                 limit == 0L -> "零额度"
-                remaining > limit -> "退款后有结余"
-                else -> "已用 ${totals.usedPercent}%"
+                remaining > limit -> "退款后余 $share%"
+                else -> "剩余 $share%"
             }
             Text("$used    ·    总额 ${funds(limit,false)}",Modifier.padding(top = 6.dp),
                 style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
