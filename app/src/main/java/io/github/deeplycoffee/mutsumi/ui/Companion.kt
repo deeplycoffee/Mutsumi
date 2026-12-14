@@ -74,7 +74,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                 Text(if (d.stage) "Mortis 的陪伴" else "小睦的陪伴",Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
                 if (d.company > 0 && d.chibi) {
                     var pose by remember(d.stage) { mutableIntStateOf(0) }
-                    Chibi(Pose.entries[pose], Modifier.size(64.dp).clickable(onClickLabel = "下一个动作") {
+                    Chibi(Pose.entries[pose], Modifier.size(82.dp).clickable(onClickLabel = "下一个动作") {
                         pose = (pose + 1) % Pose.entries.size
                     }, d.stage, describe = true)
                 }
@@ -95,8 +95,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
     }
 }
 
-internal class LastReading { var value: LineReading? = null }
-internal val LocalReading = staticCompositionLocalOf { LastReading() }
+internal val LocalReading = staticCompositionLocalOf { ReadingHistory() }
 
 internal enum class Pose(val daily: Int, val stage: Int, val quiet: String, val theatre: String) {
     WATCH(R.drawable.mutsumi_0, R.drawable.mortis_0, "探头", "托腮"),
@@ -174,7 +173,8 @@ internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
 @Composable
 internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, remaining: Long? = null,
                            saved: Boolean = false, now: LocalDateTime = LocalDateTime.now(),
-                           scroll: LazyListState? = null, visible: Boolean = true) {
+                           scroll: LazyListState? = null, visible: Boolean = true,
+                           summary: (@Composable () -> Unit)? = null) {
     if (d.company == 0 || !d.chibi && !d.dialogue) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val last = LocalReading.current
@@ -182,13 +182,16 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
     val lines = remember(d,weather,scene,now.toLocalDate(),now.hour,expense,remaining,saved) {
         readings(d,now,scene,expense,remaining,saved,weather)
     }
-    var line by remember(lines,last) { mutableStateOf(lines.nextReading(last.value)) }
-    SideEffect { last.value = line }
+    var line by remember(lines,last) { mutableStateOf(last.choose(lines)) }
+    LaunchedEffect(visible,line,last) { if (visible) last.shown(line) }
     val message = line.text
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+    val panel = if (summary == null) Modifier.padding(horizontal = Margin) else Modifier
+        .padding(horizontal = Margin).background(MaterialTheme.colorScheme.surfaceContainer,MaterialTheme.shapes.large)
+        .padding(horizontal = 8.dp)
+    Row(panel.fillMaxWidth().heightIn(min = 48.dp)
         .clickable(onClickLabel = if (d.dialogue) "换一句" else "换个动作") {
-            line = readings(d,LocalDateTime.now(),scene,expense,remaining,saved,weather).nextReading(line)
-        }.padding(horizontal = Margin, vertical = 4.dp),
+            line = last.choose(readings(d,LocalDateTime.now(),scene,expense,remaining,saved,weather))
+        }.padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (d.chibi) {
             val pose = remember { Animatable(0f) }
@@ -204,12 +207,13 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
             }
             val special = when {
                 line.weather && weather != null -> weatherAction(weather)
-                line.pose == Pose.REST -> SceneAction.SLEEP
+                line.pose == Pose.REST && scene == Scene.HISTORY -> SceneAction.SLEEP
                 line.pose == Pose.CHECK && (scene == Scene.REVIEW || scene == Scene.REPORT || scene == Scene.HISTORY) -> SceneAction.AUDIT
                 else -> null
             }
             val sprite = Modifier.size(when {
                 scene == Scene.ENTRY -> 60.dp
+                summary != null -> 78.dp
                 special != null -> 98.dp
                 else -> 84.dp
             }).graphicsLayer {
@@ -220,8 +224,11 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
             if (special != null) SceneArt(d,sprite,special)
             else Chibi(line.pose,sprite,d.stage,describe = true)
         }
-        if (d.dialogue) Text(message,Modifier.padding(start = 10.dp),style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(start = if (d.chibi) 8.dp else 0.dp)) {
+            summary?.invoke()
+            if (d.dialogue) Text(message,Modifier.padding(bottom = if (summary == null) 0.dp else 6.dp),
+                style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

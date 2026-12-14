@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.catch
 
 @Composable
 internal fun Settings(model: BookModel) {
@@ -123,10 +124,20 @@ internal fun Settings(model: BookModel) {
                 io.github.deeplycoffee.mutsumi.R.drawable.ic_capture) { automation = true }
             HorizontalDivider()
             if (model.selection.personalCny) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton({ inbox = true }, Modifier.weight(1f)) { Text("待确认") }
-                    OutlinedButton({ inbox = false }, Modifier.weight(1f)) { Text("识别记录") }
+                val count by remember { model.pending.catch { emit(0) } }.collectAsState(0)
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable { inbox = true },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(androidx.compose.ui.res.painterResource(io.github.deeplycoffee.mutsumi.R.drawable.ic_book),
+                            null,tint = colors.primary)
+                        Text("待确认",Modifier.padding(horizontal = 12.dp))
+                        if (count > 0 && !display.privateMode) Text(count.toString(),
+                            Modifier.background(Amber.copy(alpha = .24f),CircleShape).padding(horizontal = 10.dp,vertical = 3.dp),
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton({ inbox = false }) { Text("识别记录") }
                 }
+                HorizontalDivider(thickness = .5.dp)
                 BillImport(model)
             } else {
                 TextButton({ model.selectBook(io.github.deeplycoffee.mutsumi.data.BookScope()) }) {
@@ -265,7 +276,7 @@ internal fun Option(title: String, hint: String, checked: Boolean, change: (Bool
 private fun SettingsTitle(label: String) {
     Row(Modifier.fillMaxWidth().padding(top = 18.dp,bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(label,style = MaterialTheme.typography.titleMedium,color = MaterialTheme.colorScheme.primary)
+        Text(label,style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider(Modifier.weight(1f).padding(start = 14.dp))
     }
 }

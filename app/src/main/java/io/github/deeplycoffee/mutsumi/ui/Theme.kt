@@ -49,11 +49,12 @@ internal fun roomy(): Boolean {
 }
 
 private fun typography(large: Boolean) = Typography(
-    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 29.sp else 26.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 22.sp else 20.sp, fontWeight = FontWeight.SemiBold),
+    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 29.sp else 26.sp, fontWeight = FontWeight.Medium),
+    titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 22.sp else 21.sp, fontWeight = FontWeight.Medium),
     titleMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 18.sp else 17.sp, fontWeight = FontWeight.Medium),
     bodyLarge = TextStyle(fontSize = if (large) 18.sp else 16.sp),
     bodyMedium = TextStyle(fontSize = if (large) 15.sp else 14.sp),
+    labelLarge = TextStyle(fontSize = if (large) 16.sp else 14.sp, fontWeight = FontWeight.Medium),
     labelMedium = TextStyle(fontSize = if (large) 14.sp else 13.sp)
 )
 

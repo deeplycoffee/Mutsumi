@@ -8,14 +8,40 @@ internal enum class Scene { HISTORY, HOME, REPORT, ENTRY, REVIEW, DONE }
 
 internal data class LineReading(val text: String, val pose: Pose, val weather: Boolean = false)
 
-internal fun List<LineReading>.nextReading(last: LineReading?): LineReading =
-    filter { it.text != last?.text && it.pose != last?.pose }.randomOrNull() ?: random()
+internal class ReadingHistory {
+    private val recent = ArrayDeque<LineReading>()
+
+    fun choose(pool: List<LineReading>): LineReading =
+        pool.nextReading(recent.lastOrNull(),recent.map { it.text })
+
+    fun shown(line: LineReading) {
+        if (recent.lastOrNull() == line) return
+        recent.addLast(line)
+        if (recent.size > 4) recent.removeFirst()
+    }
+}
+
+internal fun List<LineReading>.nextReading(last: LineReading?, recent: List<String> = emptyList()): LineReading {
+    val varied = filter { it.text != last?.text && it.pose != last?.pose }
+    return varied.filter { it.text !in recent }.randomOrNull()
+        ?: varied.randomOrNull()
+        ?: filter { it.text != last?.text }.randomOrNull()
+        ?: filter { it.pose != last?.pose }.randomOrNull()
+        ?: random()
+}
 
 internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Long? = null,
                       remaining: Long? = null, saved: Boolean = false,
                       forecast: io.github.deeplycoffee.mutsumi.data.WeatherNow? = null) = buildList {
     fun say(daily: String, stage: String, vararg poses: Pose) {
         for (pose in poses) add(LineReading(if (d.stage) stage else daily, pose))
+    }
+    if (scene == Scene.DONE && !d.privateMode) {
+        say("核对完了。歇一会儿吧。","全部核对完毕，谢幕！",CHEER)
+        say("合上账本，喝口茶吧。","好啦，剩下的时间归你。",PAUSE)
+        say("小票都收好了。","这回真的看完最后一行了。",CHECK)
+        say("嗯，今天先到这里。","这点小事，难不倒我们。",WATCH)
+        return@buildList
     }
     if (!d.privateMode) {
         if (saved && d.company == 3) say("嗯，刚才那笔记好了。", "记好了。漂亮的收尾！", CHEER)
@@ -56,7 +82,22 @@ internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Lon
         Scene.REPORT -> say("把每天连起来，像一段旋律。", "曲线起伏，像不像一场演出？", MUSIC, CHECK)
         Scene.ENTRY -> say("先写金额。其他的，慢慢想。", "先报个数，剩下的慢慢来。", THINK, CHECK)
         Scene.REVIEW -> say("别急。一起对一下金额。", "让我看看，有没有重复登场的？", CHECK)
-        Scene.DONE -> say("核对完了。歇一会儿吧。", "全部核对完毕，谢幕！", CHEER)
+        Scene.DONE -> Unit
+    }
+    when (now.hour) {
+        in 5..10 -> say("窗帘拉开一点吧。", "帽子戴好了。走吧。",WATCH,THINK)
+        in 11..13 -> say("先好好吃饭吧。", "午饭之后，想吃一小块布丁。",PAUSE)
+        in 14..17 -> say("茶凉之前，休息一下。", "下午茶的最后一块，给你留着。",PAUSE)
+        in 18..21 -> say("今天的练习，结束了。", "终于可以把帽子摘下来啦。",WATCH)
+        else -> say("明天……再翻这一页吧。", "灯留一盏就好。晚安。",REST)
+    }
+    if (!d.privateMode) when (scene) {
+        Scene.REVIEW -> say("这两行，慢慢看。","等等。先让我看一眼小票。",CHECK)
+        Scene.REPORT -> say("从哪一笔开始看？","先挑一段你感兴趣的吧。",THINK,CHECK)
+        Scene.ENTRY -> say("我帮你看着小数点。","小数点别跑错位置哦。",WATCH)
+        Scene.HISTORY -> say("翻一页。还有些小事想起来了。","你还记得那天吗？",CHECK)
+        Scene.HOME -> say("今天也来了。", "坐这里，旁边的位置一直空着。",WATCH)
+        Scene.DONE -> Unit
     }
     say("刚学了一小段。想听吗？", "面具后面，猜猜是什么表情？", MUSIC)
     say("黄瓜长大了一点点。", "她说，今天也要陪你。", HUG)

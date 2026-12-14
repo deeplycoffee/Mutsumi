@@ -92,7 +92,8 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
                 Comparison(model, row, matches, { selected = row }) { message = it }
             } else Surface(Modifier.fillMaxWidth().padding(vertical = 5.dp)
                 .clickable(enabled = !hidden && row.state == "待确认",onClickLabel = "核对") { selected = row }, shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainer) {
+                border = androidx.compose.foundation.BorderStroke(.7.dp,MaterialTheme.colorScheme.outlineVariant),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val icon = when (row.source) {
@@ -101,7 +102,9 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
                             else -> R.drawable.ic_wallet
                         }
                         Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(row.source.title + "  ·  " + stamp(row.time, row.zone), style = MaterialTheme.typography.labelMedium)
+                        Text(row.source.title,Modifier.weight(1f),style = MaterialTheme.typography.bodyMedium)
+                        Text(stamp(row.time,row.zone),color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium)
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -114,7 +117,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
                             row.minor == null -> "金额隐藏"
                             row.refund -> "待关联原消费"
                             else -> "待确认 · 未计入预算"
-                        }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (hidden) Text("隐私模式")
                         else if (row.state == "待确认") FilledTonalButton({ selected = row }) { Text("核对") }
                         else TextButton({ undo = row }) { Text("撤回决定") }

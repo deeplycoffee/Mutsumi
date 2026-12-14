@@ -71,6 +71,7 @@ internal fun EntryPanel(model: BookModel) {
         }
         AmountPad(!model.saving, model::press, model::clearAmount)
         Button(
+            shape = MaterialTheme.shapes.large,
             onClick = { model.save() },
             enabled = !model.saving && model.ready && !model.unavailable,
             modifier = Modifier.padding(horizontal = Margin, vertical = if (roomy()) 12.dp else 6.dp).fillMaxWidth().heightIn(min = if (roomy()) 60.dp else 52.dp)
@@ -82,9 +83,11 @@ internal fun EntryPanel(model: BookModel) {
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun AmountPad(enabled: Boolean, press: (String) -> Unit, clear: () -> Unit) {
-    Column(Modifier.padding(horizontal = Margin), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.padding(horizontal = Margin).background(colors.surfaceContainer,MaterialTheme.shapes.large)
+        .padding(4.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
         for (line in listOf("123", "456", "789", ".0⌫")) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (key in line) {
                     Surface(
                         color = if (key == '⌫') MaterialTheme.colorScheme.primaryContainer
@@ -95,14 +98,15 @@ private fun AmountPad(enabled: Boolean, press: (String) -> Unit, clear: () -> Un
                                 onLongClickLabel = if (key == '⌫') "清空金额" else null,
                                 onLongClick = if (key == '⌫') clear else null,
                                 onClick = { press(key.toString()) })
-                            .heightIn(min = if (roomy()) 68.dp else 48.dp).semantics {
+                            .heightIn(min = if (roomy()) 64.dp else 48.dp).semantics {
                             if (key == '⌫') contentDescription = "退格"
                             if (key == '.') contentDescription = "小数点"
                             if (key.isDigit()) contentDescription = "数字 $key"
                         }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(key.toString(), style = AmountStyle.copy(fontSize = if (roomy()) 28.sp else 24.sp))
+                            Text(key.toString(),color = if (key.isDigit()) colors.onSurface else colors.primary,
+                                style = AmountStyle.copy(fontSize = if (roomy()) 29.sp else 25.sp))
                         }
                     }
                 }

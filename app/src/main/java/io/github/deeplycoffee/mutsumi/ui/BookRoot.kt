@@ -29,7 +29,7 @@ internal fun BookRoot(model: BookModel) {
     FollowCover(model)
     var page by rememberSaveable { mutableStateOf(Page.Home) }
     CompositionLocalProvider(LocalWeather provides weatherSession(model.display), LocalSymbol provides model.selection.symbol,
-        LocalReading provides remember(model.selection, model.display.privateMode) { LastReading() }) {
+        LocalReading provides remember(model.selection, model.display.privateMode, model.display.stage) { ReadingHistory() }) {
         key(model.selection) { BookPages(model, page) { page = it } }
     }
 }
@@ -110,16 +110,17 @@ internal fun SubHeader(parent: String, title: String, back: () -> Unit, action: 
 @Composable
 internal fun BookTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, choose: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(modifier.selectableGroup().padding(horizontal = 2.dp),
+    Row(modifier.selectableGroup().padding(horizontal = 2.dp)
+        .background(colors.surfaceContainer,MaterialTheme.shapes.extraLarge).padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically) {
         labels.forEachIndexed { index, label ->
             val active = index == selected
             Box(Modifier.weight(maxOf(2, label.length).toFloat()).heightIn(min = 48.dp).clip(CircleShape)
                 .selectable(active, role = Role.Tab) { choose(index) }, contentAlignment = Alignment.Center) {
                 Text(label, Modifier.fillMaxWidth().background(
-                    if (active) colors.primary else colors.surface, CircleShape).padding(vertical = 6.dp),
+                    if (active) colors.primary else androidx.compose.ui.graphics.Color.Transparent, CircleShape).padding(vertical = 8.dp),
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
-                    color = if (active) colors.onPrimary else colors.onSurface)
+                    color = if (active) colors.onPrimary else colors.onSurfaceVariant)
             }
         }
     }

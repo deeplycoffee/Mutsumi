@@ -243,13 +243,9 @@ private fun WeatherBanner(sky: WeatherNow, display: Display) {
             alternate = !alternate
             line = lines.nextReading(line)
         }) {
-        Canvas(Modifier.matchParentSize()) {
-            for ((x,y) in listOf(.44f to .5f,.6f to .43f,.76f to .33f,.9f to .44f)) {
-                val center = Offset(size.width*x,size.height*y)
-                val radius = size.width*.21f
-                drawCircle(Brush.radialGradient(listOf(colors.surface,Color.Transparent),center,radius),radius,center)
-            }
-        }
+        val localHour = java.time.Instant.ofEpochSecond(sky.current.hour * 3600)
+            .atZone(java.time.ZoneId.systemDefault()).hour
+        WeatherSky(Modifier.matchParentSize(), localHour !in 6..17, sky.current.sky)
         if (display.chibi) {
             val pose = Modifier.align(Alignment.BottomEnd).fillMaxWidth(.48f).aspectRatio(1f)
                 .offset(y = if (action != null && !alternate) 12.dp else 0.dp)
@@ -265,6 +261,37 @@ private fun WeatherBanner(sky: WeatherNow, display: Display) {
             }
         }
         HorizontalDivider(Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun WeatherSky(modifier: Modifier, night: Boolean, sky: String) {
+    val colors = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val glow = Offset(.62f*w,.28f*h)
+        drawCircle(Brush.radialGradient(listOf(Amber.copy(.35f),Color.Transparent),glow,.19f*w),.19f*w,glow)
+        drawCircle(if (night) colors.surface else Amber.copy(.65f),h*.105f,glow)
+        if (night) {
+            drawCircle(colors.primaryContainer,h*.093f,glow+Offset(h*.05f,-h*.038f))
+            for (i in 1..13) drawCircle(colors.primary.copy(.36f),.85.dp.toPx(),
+                Offset(w*(.39f + i*37%58/100f),h*(.10f + i*17%35/100f)))
+        }
+        for (layer in 0..1) {
+            val y = if (layer == 0) .55f else .78f
+            for (i in 0..7) {
+                val center = Offset(w*(.34f+i*.105f),h*(y-(i*7%5)*.045f))
+                val radius = w*(.10f+(i%3)*.017f)
+                drawCircle(Brush.radialGradient(listOf(colors.surface,colors.surface.copy(.7f),
+                    colors.surface.copy(0f)),center,radius),radius,center)
+            }
+        }
+        if (sky == "雨" || sky == "雷雨" || sky == "雪") repeat(24) {
+            val point = Offset(w*(.44f+it*17%55/100f),h*(.35f+it*13%60/100f))
+            if (sky == "雪") drawCircle(colors.surface,1.8.dp.toPx(),point)
+            else drawLine(colors.primary.copy(.22f),point,point+Offset(-2.dp.toPx(),6.dp.toPx()),1.dp.toPx())
+        }
     }
 }
 

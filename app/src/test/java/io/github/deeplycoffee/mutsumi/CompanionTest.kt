@@ -189,4 +189,18 @@ class CompanionTest {
             assertEquals(readings(display.copy(privateMode = true), morning, scene), hidden)
         }
     }
+
+    @Test fun shortHistoryAvoidsRepeatingTheLastFourPhrasesWhenPossible() {
+        val history = ReadingHistory()
+        val pool = Pose.entries.map { LineReading(it.name,it) }
+        val seen = mutableListOf<LineReading>()
+        repeat(30) {
+            val next = history.choose(pool)
+            assertFalse(next in seen.takeLast(4))
+            assertNotEquals(seen.lastOrNull()?.pose,next.pose)
+            history.shown(next)
+            seen += next
+        }
+        assertEquals(pool.first(),history.choose(pool.take(1)))
+    }
 }

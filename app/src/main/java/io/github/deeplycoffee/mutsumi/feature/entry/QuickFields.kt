@@ -56,7 +56,7 @@ internal fun QuickFields(model: BookModel) {
     var field by remember { mutableStateOf<Field?>(null) }
     Column(Modifier.padding(horizontal = Margin)) {
         if (!d.kind.movesFunds) {
-            Row {
+            Row(Modifier.padding(vertical = 5.dp),horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 val current = categories.find { it.id == d.category }
                 val shown = if (current == null || current in categories.take(3)) categories.take(3)
                     else categories.take(2) + current
@@ -65,7 +65,8 @@ internal fun QuickFields(model: BookModel) {
                     Surface(selected = selected, onClick = {
                         model.updateDraft(d.copy(category = if (selected) null else item.id))
                     }, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
-                        color = if (selected) colors.primaryContainer else colors.surface) {
+                        color = if (selected) colors.primaryContainer else colors.surface,
+                        border = if (selected) androidx.compose.foundation.BorderStroke(1.dp,colors.primary.copy(alpha = .4f)) else null) {
                         Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(painterResource(categoryIcon(item.id)), null, tint = colors.primary)
                             Text(item.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1,

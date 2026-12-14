@@ -43,25 +43,25 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, totals: MonthlyTotal
         val combined = if (d.sumCategories) limits.combined(totals.expense) else null
         BudgetMeter(combined ?: totals, hidden, combined != null) { open(false) }
         Column(Modifier.padding(horizontal = Margin)) {
-            CategoryMeters(model,data,limits.filter { it.cycle == Cycle.MONTH },hidden)
+            CategoryMeters(model,data,limits.filter { it.cycle == Cycle.MONTH },hidden,compact = true)
         }
-        if (d.company == 3) {
-            if (hidden || day !in span) QuietCompanion(model)
-            else CompanionLine(d, Scene.HOME, remaining = (combined ?: totals).remaining)
+        if (hidden || day !in span) {
+            QuietCompanion(model)
+            return@WithInsights
         }
-        if (hidden || day !in span) return@WithInsights
         val items = data.bills
         val guide = remember(data,items,day) { data.guide(day,items) }
         val due = items.count { it.date <= day }
         val colors = MaterialTheme.colorScheme
         val hint = guide.warning?.takeIf { model.budgetHints && (combined == null || it.category.isNotEmpty()) &&
             (it.category.isBlank() || it.cycle != Cycle.MONTH) }
-        if (due > 0 || guide.daily != null || (combined == null && guide.average != null) || hint != null) {
-            Column(Modifier.padding(horizontal = Margin).fillMaxWidth()
-                .background(colors.surfaceContainer,MaterialTheme.shapes.large).clickable { open(due > 0) }.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val showGuide = due > 0 || guide.daily != null || (combined == null && guide.average != null) || hint != null
+        val summary: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().clickable(onClickLabel = if (due > 0) "周期账单" else "预算详情") { open(due > 0) }
+                .heightIn(min = 48.dp).padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp,Alignment.CenterVertically)) {
                 guide.average?.takeIf { combined == null }?.let {
-                    val separator = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) "\n" else "   ·   "
+                    val separator = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) "\n" else " · "
                     Text("日均可用 ${funds(it,false)}${separator}还剩 ${guide.days} 天",
                         style = MaterialTheme.typography.bodyMedium,color = colors.primary)
                     if (guide.reserved > 0) Text("已预留 " + funds(guide.reserved,false),
@@ -75,6 +75,15 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, totals: MonthlyTotal
                 if (combined == null && model.budgetHints && guide.earlyDays > 0) Text("预计提前 ${guide.earlyDays} 天用完预算",
                     style = MaterialTheme.typography.bodyMedium)
                 if (due > 0) Text("周期账单  ·  $due 笔待处理  ›",color = colors.primary)
+            }
+        }
+        if (d.company == 3 && (d.dialogue || d.chibi)) {
+            CompanionLine(d,Scene.HOME,remaining = (combined ?: totals).remaining,
+                summary = summary.takeIf { showGuide })
+        } else if (showGuide) {
+            Column(Modifier.padding(horizontal = Margin).fillMaxWidth()
+                .background(colors.surfaceContainer,MaterialTheme.shapes.medium).padding(horizontal = 14.dp)) {
+                summary()
             }
         }
     }
@@ -339,12 +348,55 @@ private fun BudgetOption(index: String, title: String, hint: String, open: () ->
 }
 
 @Composable
-internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allowance>, hidden: Boolean = false) {
+private fun allowanceTint(item: Allowance) = when {
+    item.left <= 0 -> MaterialTheme.colorScheme.error
+    item.pressure >= .8 -> Amber
+    else -> MaterialTheme.colorScheme.primary
+}
+
+@Composable
+private fun BudgetRings(model: BookModel, rows: List<Allowance>, hidden: Boolean, expand: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    HorizontalDivider(thickness = .5.dp)
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "展开分类余量",onClick = expand)
+        .padding(vertical = 9.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("分类余量",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+            Text("全部 ${rows.size} 项  ›",style = MaterialTheme.typography.bodyMedium,color = colors.primary)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp),horizontalArrangement = Arrangement.SpaceEvenly) {
+            rows.take(3).forEach { item ->
+                val tint = allowanceTint(item)
+                Column(Modifier.weight(1f),horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(42.dp),contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(progress = { if (item.left <= 0) 0f else 1f - item.fraction },
+                            modifier = Modifier.fillMaxSize(),color = tint,trackColor = colors.outlineVariant.copy(alpha = .55f),
+                            strokeWidth = 3.dp)
+                        Icon(androidx.compose.ui.res.painterResource(categoryIcon(item.category)),null,
+                            Modifier.size(20.dp),tint = if (item.left <= 0) colors.error else colors.primary)
+                    }
+                    Text(model.categoryName(item.category),Modifier.padding(top = 4.dp),
+                        maxLines = 1,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium)
+                    if (!hidden) Text(balance(item.left),style = MaterialTheme.typography.labelMedium,
+                        color = if (item.left < 0) colors.error else colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allowance>, hidden: Boolean = false, compact: Boolean = false) {
     val rows = limits.filter { it.category.isNotBlank() }.sortedByDescending { it.pressure }
     if (rows.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val day = LocalDate.now()
     var expanded by remember(rows) { mutableStateOf(false) }
+    if (compact && !expanded) {
+        BudgetRings(model,rows,hidden) { expanded = true }
+        return
+    }
     var focused by remember(rows,hidden) { mutableStateOf<Allowance?>(null) }
     val daily = model.display.dailyCategories && !hidden
     HorizontalDivider(thickness = .5.dp)
@@ -355,11 +407,7 @@ internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allow
                 Text("点分类看趋势",style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
         }
         rows.take(if (expanded) rows.size else 3).forEach { item ->
-            val tint = when {
-                item.left <= 0 -> colors.error
-                item.pressure >= .8 -> Amber
-                else -> colors.primary
-            }
+            val tint = allowanceTint(item)
             val points = remember(data,item,day,daily) {
                 if (daily && item.span.days > 1) data.pace(item,day) else emptyList()
             }
@@ -385,7 +433,7 @@ internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allow
             }
             if (selected && points.isNotEmpty()) key(item) { PaceChart(points) }
         }
-        if (rows.size > 3) TextButton({ expanded = !expanded }) { Text(if (expanded) "收起" else "查看全部 ${rows.size} 项") }
+        if (compact || rows.size > 3) TextButton({ expanded = !expanded }) { Text(if (expanded) "收起" else "查看全部 ${rows.size} 项") }
     }
     HorizontalDivider(thickness = .5.dp)
 }
