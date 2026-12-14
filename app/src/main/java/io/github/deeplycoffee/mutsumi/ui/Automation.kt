@@ -190,6 +190,7 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (model.display.privateMode) "••••" else rule.merchant, Modifier.weight(1f))
                     Text(model.choices.find { it.id == rule.category }?.name ?: "未分类")
+                    if (!model.display.privateMode && model.selection.personalCny) MerchantButton(model,rule.merchant)
                     TextButton({ scope.launch { runCatching { model.removeRule(rule) }.onFailure { message = "移除失败" } } }) { Text("移除") }
                 }
             }
@@ -212,6 +213,7 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
                 }) { Text("检测支付页与通知 · 5 分钟") }
             }
             message?.let { Text(it) }
+            QuietCompanion(model)
             Spacer(Modifier.height(Section))
         }
     }

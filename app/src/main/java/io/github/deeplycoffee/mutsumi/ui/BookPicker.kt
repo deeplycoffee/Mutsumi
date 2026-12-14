@@ -35,7 +35,7 @@ internal fun BookPicker(model: BookModel, close: () -> Unit) {
     val counts = key(selected) {
         remember { model.currencyCounts(selected).catch { emit(emptyList()) } }.collectAsState(emptyList()).value
     }
-    val duplicate = name.trim() in setOf("小睦账本","墨提斯账本") || model.books.any { it.name == name.trim() }
+    val duplicate = name.trim() in setOf("小睦账本","Mortis账本") || model.books.any { it.name == name.trim() }
     AlertDialog(onDismissRequest = { if (!busy) close() },
         title = { Text(if (creating) "新建账本" else if (managing) "管理账本" else "账本与币种") },
         text = {

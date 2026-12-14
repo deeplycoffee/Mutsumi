@@ -95,6 +95,7 @@ internal fun BillPage(model: BookModel, parent: String, close: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            item { QuietCompanion(model) }
             item { Text("系统提醒每天最多一次。后台受限时，打开小睦会补查。点账单可处理或停止。",style = MaterialTheme.typography.bodyMedium) }
         }
     }

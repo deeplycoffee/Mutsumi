@@ -116,6 +116,7 @@ private fun AlbumLeaves(model: BookModel, album: Album, open: (YearMonth) -> Uni
                 Text("›")
             }
         }
+        QuietCompanion(model)
     }
 }
 

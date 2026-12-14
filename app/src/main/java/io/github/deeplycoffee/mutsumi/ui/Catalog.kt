@@ -58,6 +58,7 @@ internal fun Catalog(model: BookModel, back: () -> Unit) {
                 }
                 HorizontalDivider()
             }
+            item { QuietCompanion(model) }
         }
     }
     editing?.let { item ->

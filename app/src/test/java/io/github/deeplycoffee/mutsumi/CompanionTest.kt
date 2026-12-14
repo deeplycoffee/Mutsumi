@@ -1,6 +1,8 @@
 package io.github.deeplycoffee.mutsumi
 
 import io.github.deeplycoffee.mutsumi.ui.*
+import io.github.deeplycoffee.mutsumi.data.*
+import io.github.deeplycoffee.mutsumi.ledger.*
 import io.github.deeplycoffee.mutsumi.ui.artId
 import io.github.deeplycoffee.mutsumi.ui.togglePainting
 import java.time.LocalDateTime
@@ -24,7 +26,7 @@ class CompanionTest {
 
     @Test fun automaticRotationAndStageNeverMixArt() {
         assertEquals("小睦账本",display.title)
-        assertEquals("墨提斯账本",display.copy(style = "Mortis·舞台").title)
+        assertEquals("Mortis账本",display.copy(style = "Mortis·舞台").title)
         val paintings = (1..5).map { display.copy(cover = it).artId(12,morning) }.toSet()
         assertEquals(5,paintings.size)
         val six = paintings + R.drawable.garden
@@ -53,6 +55,32 @@ class CompanionTest {
         assertEquals(R.drawable.garden,picked.copy(style = "雨音").artId(1,morning))
         assertEquals(setOf("6"),picked.togglePainting(2).togglePainting(6).stageRotation)
         assertEquals(stage.artId(12,morning.plusHours(11)),stage.artId(12,morning.plusHours(19)))
+    }
+
+    @Test fun allAlbumsFollowTheirCharacterAndStayStableWithinSlot() {
+        val random = display.copy(randomTheme = true,cover = 6,stageFolded = true)
+        val images = (0L..23L).map {
+            val time = morning.plusHours(it*8)
+            val d = random.matchTheme(time)
+            assertEquals(d.artId(12,time),d.artId(12,time.plusMinutes(15)))
+            assertTrue((1..6).any { key ->
+                d.copy(randomTheme = false,cover = if (key == 6) 8 else key,stageFolded = false,stageCover = key)
+                    .artId(12,time) == d.artId(12,time)
+            })
+            d.artId(12,time)
+        }
+        assertEquals(12,images.toSet().size)
+    }
+
+    @Test fun categoryTotalExcludesDailyWeeklyAndOverallCaps() {
+        val day = morning.toLocalDate()
+        val food = Allowance(Cycle.MONTH,"food",Span(day,day.plusDays(2)),1000,400)
+        val rows = listOf(food,food.copy(category = "home"),food.copy(category = ""),
+            food.copy(cycle = Cycle.WEEK),food.copy(cycle = Cycle.WEEKEND))
+        assertEquals(1500L,rows.combined(500)?.remaining)
+        assertNull(listOf(food.copy(cap = Long.MAX_VALUE),food).combined(500))
+        val snapshot = Snapshot(emptyList(),emptyList(),emptyList(),spend = listOf(Spend(day,"food",300)))
+        assertEquals(300L to 200L,snapshot.todayFor(food,day))
     }
 
     @Test fun privacyWinsOverWeatherBalanceAndSave() {

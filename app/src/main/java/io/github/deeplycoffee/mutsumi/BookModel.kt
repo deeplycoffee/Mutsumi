@@ -46,10 +46,14 @@ data class Display(
     val stageFolded: Boolean = false,
     val stageCover: Int = 0,
     val dailyRotation: Set<String> = emptySet(),
-    val stageRotation: Set<String> = emptySet()
+    val stageRotation: Set<String> = emptySet(),
+    val maskHome: Boolean = false,
+    val sumCategories: Boolean = false,
+    val dailyCategories: Boolean = false,
+    val randomTheme: Boolean = false
 ) {
     val stage get() = style == "Mortis·舞台"
-    val title get() = if (stage) "墨提斯账本" else "小睦账本"
+    val title get() = if (stage) "Mortis账本" else "小睦账本"
 }
 
 class BookModel(application: Application) : AndroidViewModel(application) {
@@ -132,7 +136,9 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             preferences.getBoolean("stageFolded",preferences.getInt("cover",0) == 6),
             preferences.getInt("stageCover",0).takeIf { it in 0..6 } ?: 0,
             preferences.getStringSet("dailyRotation",null).orEmpty(),
-            preferences.getStringSet("stageRotation",null).orEmpty()
+            preferences.getStringSet("stageRotation",null).orEmpty(),
+            preferences.getBoolean("maskHome",false), preferences.getBoolean("sumCategories",false),
+            preferences.getBoolean("dailyCategories",false), preferences.getBoolean("randomTheme",false)
         )
     )
         private set
@@ -148,6 +154,8 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             putInt("stageCover",next.stageCover)
             putStringSet("dailyRotation",next.dailyRotation).putStringSet("stageRotation",next.stageRotation)
             putString("weather",next.weather).putString("city",next.city)
+            putBoolean("maskHome",next.maskHome).putBoolean("sumCategories",next.sumCategories)
+            putBoolean("dailyCategories",next.dailyCategories).putBoolean("randomTheme",next.randomTheme)
             putBoolean("private", next.privateMode)
             putBoolean("artwork", next.artwork)
             if (next.dark == null) remove("dark") else putBoolean("dark", next.dark)
@@ -506,8 +514,23 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         LedgerWriter(app.database,selection).selectedRows(ids).also { require(it.size == ids.size) }
     }
 
-    suspend fun recategorize(before: List<EntryRow>, category: String?) = withContext(Dispatchers.IO) {
-        LedgerWriter(app.database,selection).recategorize(before, category)
+    suspend fun merchantFor(id: String) = withContext(Dispatchers.IO) { app.database.inbox().merchantFor(id) }
+
+    suspend fun rememberMerchant(shop: String, category: String) = withContext(Dispatchers.IO) {
+        require(selection.personalCny && shop.isNotBlank() && !display.privateMode)
+        app.database.inbox().put(MerchantRule(shop,category))
+    }
+
+    suspend fun recategorize(before: List<EntryRow>, category: String?, shop: String? = null) = withContext(Dispatchers.IO) {
+        val db = app.database
+        db.withTransaction {
+            val updated = LedgerWriter(db,selection).recategorize(before,category)
+            if (shop != null) {
+                require(selection.personalCny && db.inbox().merchantFor(before.single().id) == shop)
+                db.inbox().put(MerchantRule(shop,requireNotNull(category)))
+            }
+            updated
+        }
     }.also { invalidateHistory() }
 
     suspend fun undoCategories(after: List<EntryRow>, before: List<EntryRow>) {

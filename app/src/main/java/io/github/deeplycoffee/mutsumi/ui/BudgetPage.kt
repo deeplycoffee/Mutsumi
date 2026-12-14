@@ -26,19 +26,34 @@ internal val cycles = mapOf(Cycle.MONTH to "每月", Cycle.WORKDAY to "工作日
 private fun balance(left: Long) = if (left < 0) "超出 " + funds(-left,false) else "余 " + funds(left,false)
 
 @Composable
-internal fun HomeLimits(model: BookModel, month: YearMonth, open: (Boolean) -> Unit) {
+internal fun HomeLimits(model: BookModel, month: YearMonth, totals: MonthlyTotals, open: (Boolean) -> Unit) {
     WithInsights(model, model.calendar.span(month), summaryOnly = true) { data ->
+        val d = model.display
+        if (d.privateMode) return@WithInsights
+        val hidden = d.maskHome
+        val span = model.calendar.span(month)
         val day = LocalDate.now()
+        val limits = remember(data,day) { data.budgets(day.takeIf { it in span } ?: span.start) }
+        val combined = if (d.sumCategories) limits.combined(totals.expense) else null
+        if (d.company == 3 && day in span && !hidden) {
+            CompanionLine(d, Scene.HOME, remaining = (combined ?: totals).remaining)
+        }
+        if (hidden) QuietCompanion(model)
+        BudgetMeter(combined ?: totals, hidden, combined != null) { open(false) }
+        Column(Modifier.padding(horizontal = Margin)) {
+            CategoryMeters(model,data,limits.filter { it.cycle == Cycle.MONTH },hidden)
+        }
+        if (hidden || day !in span) return@WithInsights
         val items = data.bills
         val guide = remember(data,items,day) { data.guide(day,items) }
         val due = items.count { it.date <= day }
         val colors = MaterialTheme.colorScheme
-        val hint = guide.warning.takeIf { model.budgetHints }
-        if (due > 0 || guide.daily != null || guide.average != null || hint != null) {
+        val hint = guide.warning.takeIf { model.budgetHints && (combined == null || it?.category?.isNotEmpty() == true) }
+        if (due > 0 || guide.daily != null || (combined == null && guide.average != null) || hint != null) {
             Column(Modifier.padding(horizontal = Margin).fillMaxWidth()
                 .background(colors.surfaceContainer,MaterialTheme.shapes.large).clickable { open(due > 0) }.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                guide.average?.let {
+                guide.average?.takeIf { combined == null }?.let {
                     val separator = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) "\n" else "   ·   "
                     Text("日均可用 ${funds(it,false)}${separator}还剩 ${guide.days} 天",
                         style = MaterialTheme.typography.bodyMedium,color = colors.primary)
@@ -50,7 +65,7 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, open: (Boolean) -> U
                     Text(model.categoryName(hint.category) + " · " + cycles[hint.cycle] + "  " + balance(hint.left),
                         color = if (hint.left < 0) colors.error else colors.primary,style = MaterialTheme.typography.bodyMedium)
                 }
-                if (model.budgetHints && guide.earlyDays > 0) Text("预计提前 ${guide.earlyDays} 天用完预算",
+                if (combined == null && model.budgetHints && guide.earlyDays > 0) Text("预计提前 ${guide.earlyDays} 天用完预算",
                     style = MaterialTheme.typography.bodyMedium)
                 if (due > 0) Text("周期账单  ·  $due 笔待处理  ›",color = colors.primary)
             }
@@ -113,6 +128,13 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
             }
             Column(Modifier.verticalScroll(scroll).padding(horizontal = Margin),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val display = model.display
+                Option("首页使用分类合计","只加各月度分类额度，扣除全部净支出。未设分类时沿用总预算，与收入无关。",display.sumCategories) {
+                    model.changeDisplay(display.copy(sumCategories = it))
+                }
+                Option("分类日均可用","按含今天的剩余天数平分各分类余额",display.dailyCategories) {
+                    model.changeDisplay(display.copy(dailyCategories = it))
+                }
                 if (error) Text("保存失败，请检查分类状态后重试",color = MaterialTheme.colorScheme.error)
                 var menu by remember { mutableStateOf(false) }
                 if (total != null) {
@@ -164,11 +186,12 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                 daily.filter { it.cycle == if (work) Cycle.WEEKEND else Cycle.WORKDAY }.forEach { other ->
                     TextButton({ editing = other }) { Text("${model.categoryName(other.category)} · ${cycles[other.cycle]} ${funds(other.cap!!,false)}  ›") }
                 }
+                QuietCompanion(model)
                 Spacer(Modifier.height(12.dp))
             }
             single?.let { (title, rows) -> Statement(model,title,rows) { single = null } }
             viewing?.let { limit ->
-                Statement(model,model.categoryName(limit.category) + " · " + limit.span.label() +
+                Statement(model,model.categoryName(limit.category) + "\n" + limit.span.label() +
                     "\n限额 " + funds(limit.cap,false) + " · " + balance(limit.left),data.details(limit)) { viewing = null }
             }
             if (adding != null || editing != null) {
@@ -305,5 +328,43 @@ private fun BudgetOption(index: String, title: String, hint: String, open: () ->
             Text(hint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         Text("＋", color = colors.primary, fontSize = 22.sp)
+    }
+}
+
+@Composable
+internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allowance>, hidden: Boolean = false) {
+    val rows = limits.filter { it.category.isNotBlank() }.sortedByDescending { it.pressure }
+    if (rows.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    val day = LocalDate.now()
+    var expanded by remember(rows) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).background(colors.surfaceContainer,MaterialTheme.shapes.large)
+        .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("分类预算 · 剩余",style = MaterialTheme.typography.titleMedium)
+        rows.take(if (expanded) rows.size else 3).forEach { item ->
+            val tint = when {
+                item.left <= 0 -> colors.error
+                item.pressure >= .8 -> Amber
+                else -> colors.primary
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(model.categoryName(item.category) + " · " + cycles[item.cycle],Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium)
+                if (!hidden) Text(balance(item.left),style = MaterialTheme.typography.labelLarge)
+            }
+            LinearProgressIndicator(progress = { if (item.left <= 0) 0f else 1f - item.fraction }, modifier = Modifier.fillMaxWidth(),
+                color = tint, trackColor = colors.outlineVariant.copy(alpha = .35f))
+            if (!hidden && day in item.span && model.display.dailyCategories) {
+                val (spent,average) = data.todayFor(item,day)
+                val scale = maxOf(average,spent,1L).toFloat()
+                Text("今日已用 ${funds(spent,false)}  ·  日均可用 ${funds(average,false)}",
+                    style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().height(4.dp),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f)) { Box(Modifier.fillMaxHeight().fillMaxWidth(spent.coerceAtLeast(0) / scale).background(colors.secondary,CircleShape)) }
+                    Box(Modifier.weight(1f)) { Box(Modifier.fillMaxHeight().fillMaxWidth(average / scale).background(tint,CircleShape)) }
+                }
+            }
+        }
+        if (rows.size > 3) TextButton({ expanded = !expanded }) { Text(if (expanded) "收起" else "查看全部 ${rows.size} 项") }
     }
 }

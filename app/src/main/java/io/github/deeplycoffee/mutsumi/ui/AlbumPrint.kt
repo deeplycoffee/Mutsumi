@@ -75,11 +75,11 @@ internal fun AlbumPrint.render(resources: Resources): Bitmap {
     } else {
         type("本期结余  ·  $currency",56,952,28,ink)
         type(surplus.orEmpty(),56,1038,58,ink,490,serif)
-        val signature = if (title == "墨提斯账本") "M O R T I S" else "M U T S U M I"
+        val signature = if (title == "Mortis账本") "M O R T I S" else "M U T S U M I"
         type("$signature      /      $year     —     $page",56,1140,26,ink)
         if (peek) {
             val pose = Pose.entries[page % Pose.entries.size]
-            val portrait = resources.getDrawable(pose.image(title == "墨提斯账本"),null)
+            val portrait = resources.getDrawable(pose.image(title == "Mortis账本"),null)
             portrait.setBounds(642,939,798,1095)
             portrait.draw(canvas)
         }

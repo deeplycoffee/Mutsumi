@@ -51,21 +51,60 @@ internal fun Display.togglePainting(id: Int): Display {
     return if (stage) copy(stageRotation = next) else copy(dailyRotation = next)
 }
 private val Display.choice get() = if (stage) stageCover else cover
-internal val Display.folded get() = if (stage) stageFolded else cover == 6
+internal val Display.folded get() = !randomTheme && (if (stage) stageFolded else cover == 6)
 
-// Current month changes at 06:00 and 18:00. Other months have stable seasonal art.
+// One stable draw per time slot, including when returning from the background.
+private fun slot(now: LocalDateTime): Long {
+    val day = now.minusHours(6).toLocalDate().toEpochDay()
+    return day * 3 + when (now.hour) { in 6..10 -> 0; in 11..17 -> 1; else -> 2 }
+}
+
+private val allArt = dailyArt + stageArt
+private fun draw(now: LocalDateTime): Painting {
+    val n = slot(now)
+    val deck = allArt.shuffled(kotlin.random.Random(Math.floorDiv(n,12L)))
+    return deck[Math.floorMod(n,12L).toInt()]
+}
+
+internal fun Display.matchTheme(now: LocalDateTime): Display {
+    if (!randomTheme) return this
+    return copy(style = if (draw(now) in stageArt) "Mortis·舞台" else "若葉·日常")
+}
+
+@Composable
+internal fun FollowCover(model: io.github.deeplycoffee.mutsumi.BookModel) {
+    if (!model.display.randomTheme) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = LocalDateTime.now()
+                val d = model.display
+                val next = d.matchTheme(now)
+                if (next != d) model.changeDisplay(next)
+                kotlinx.coroutines.delay((60L - now.minute) * 60000 - now.second * 1000)
+            }
+        }
+    }
+}
+
 private val seasons = listOf(4,4,0,5,5,1,3,3,2,2,1,4)
 internal fun Display.artId(month: Int, now: LocalDateTime): Int? {
     if (!artwork || company == 0 || folded) return null
+    if (randomTheme) return draw(now).image
     collection.find { it.key == choice }?.let { return it.image }
     val images = pool
     val index = if (month == now.monthValue) {
         val day = now.minusHours(6).toLocalDate().toEpochDay()
-        val evening = now.hour !in 6..17
-        // Two choices alternate strictly by morning/evening. Larger sets also vary by date.
-        if (images.size == 2) {
-            if (evening) 1 else 0
-        } else Math.floorMod(day + if (evening) 4L else 2L,images.size.toLong()).toInt()
+        val size = images.size
+        val morning = Math.floorMod(day + 2L,size.toLong()).toInt()
+        val night = (morning + 2) % size
+        when {
+            size <= 2 -> if (now.hour in 6..17) 0 else size - 1
+            now.hour in 6..10 -> morning
+            now.hour in 11..17 -> images.indices.filter { it != morning && it != night }.random(kotlin.random.Random(day))
+            else -> night
+        }
     } else if (images.size == collection.size) seasons[month - 1] else (month - 1) % images.size
     return images[index].image
 }
@@ -78,7 +117,7 @@ internal fun currentArt(display: Display, month: Int): Int? {
             do {
                 val time = LocalDateTime.now()
                 value = time
-                if (!display.artwork || display.company == 0 || display.folded || display.choice != 0) break
+                if (!display.artwork || display.company == 0 || display.folded || (!display.randomTheme && display.choice != 0)) break
                 kotlinx.coroutines.delay((60L - time.minute) * 60_000 - time.second * 1000)
             } while (true)
         }
@@ -92,9 +131,10 @@ internal fun CoverPicker(d: Display, update: (Display) -> Unit) {
     fun select(id: Int) {
         update(if (d.stage) d.copy(stageCover = id,stageFolded = false) else d.copy(cover = id))
     }
-    val rotating = !d.folded && d.choice == 0
+    val rotating = !d.randomTheme && !d.folded && d.choice == 0
     val included = d.pool
-    Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+    if (d.randomTheme) Text("全画册 · 早午晚随机，点选任一幅固定主题",style = MaterialTheme.typography.labelMedium)
+    else Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
         Text("封面",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
         FilterChip(!d.folded && !rotating,{
             val now = LocalDateTime.now()
@@ -110,17 +150,24 @@ internal fun CoverPicker(d: Display, update: (Display) -> Unit) {
         },label = { Text("折叠") })
     }
     if (rotating) {
-        val hint = if (included.size == 1) "再选一幅即可轮播" else "已选 ${included.size} 幅    ·    早晚轮播"
+        val hint = if (included.size == 1) "再选一幅即可轮播" else "已选 ${included.size} 幅    ·    分时轮播"
         Text(hint,style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
     }
     Column(Modifier.padding(vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        d.collection.chunked(3).forEach { row ->
+        (if (d.randomTheme) allArt else d.collection).chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (art in row) {
-                    val selected = if (rotating) art in included else !d.folded && d.choice == art.key
+                    val selected = if (d.randomTheme) art == draw(LocalDateTime.now()) else if (rotating) art in included else !d.folded && d.choice == art.key
                     val shape = MaterialTheme.shapes.medium
                     Box(Modifier.weight(1f).aspectRatio(1.55f).clip(shape)
-                        .selectable(selected,role = if (rotating) Role.Checkbox else Role.RadioButton) { if (rotating) update(d.togglePainting(art.key)) else select(art.key) }
+                        .selectable(selected,role = if (rotating) Role.Checkbox else Role.RadioButton) {
+                            when {
+                                d.randomTheme && art in stageArt -> update(d.copy(randomTheme = false,style = "Mortis·舞台",stageCover = art.key,stageFolded = false))
+                                d.randomTheme -> update(d.copy(randomTheme = false,style = "若葉·日常",cover = art.key))
+                                rotating -> update(d.togglePainting(art.key))
+                                else -> select(art.key)
+                            }
+                        }
                         .border(2.dp,if (selected && !rotating) colors.primary else Color.Transparent,shape)
                         .padding(4.dp).clip(MaterialTheme.shapes.small).background(sceneInk)) {
                         key(art.image) { Thumbnail(art.image,Modifier.matchParentSize()) }

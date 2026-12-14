@@ -136,12 +136,12 @@ class NavigationTest {
             find(label)
             screen.recreate()
             find(label)
-            click("隐藏金额")
+            click("隐藏汇总金额")
             try {
                 find("••••")
                 assertNull(automation.rootInActiveWindow.match("¥0.00"))
             } finally {
-                click("显示金额")
+                click("显示汇总金额")
             }
         }
     }

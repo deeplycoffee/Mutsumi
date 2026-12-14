@@ -22,6 +22,11 @@ internal fun BatchActions(model: BookModel, rows: List<EntryRow>, cancel: () -> 
     val kind = rows.first().kind
     val editable = active && rows.all { it.kind == kind } && kind in listOf(Kind.INCOME, Kind.EXPENSE)
     var category by remember { mutableStateOf(single?.category) }
+    var sync by remember { mutableStateOf(false) }
+    val shop by produceState<String?>(null,single) {
+        if (single != null && kind == Kind.EXPENSE && model.selection.personalCny)
+            value = runCatching { model.merchantFor(single.id) }.getOrNull()
+    }
     var action by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -44,7 +49,7 @@ internal fun BatchActions(model: BookModel, rows: List<EntryRow>, cancel: () -> 
                 if (deleted) OutlinedButton({ action = "恢复" }, Modifier.fillMaxWidth()) { Text("批量恢复") }
                 if (editable) {
                     if (single == null) Text("批量改分类", style = MaterialTheme.typography.labelMedium)
-                    ExpensePicker(model, category, kind == Kind.INCOME) { category = it; action = "改类" }
+                    ExpensePicker(model, category, kind == Kind.INCOME) { category = it; sync = false; action = "改类" }
                 } else if (active && single == null) Text("单独选择收入或支出可批量改分类")
                 if (single != null && active) {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
@@ -55,7 +60,10 @@ internal fun BatchActions(model: BookModel, rows: List<EntryRow>, cancel: () -> 
                 when (action) {
                     "删除" -> Text("余额和预算将重新计算，关联退款需同时选中。可从“显示已撤销”恢复。")
                     "恢复" -> Text("重新计入余额和预算。请先恢复退款对应的原消费。")
-                    "改类" -> Text("改为${model.choices.find { it.id == category }?.name ?: "未分类"}，不更改金额和商家规则。")
+                    "改类" -> {
+                        Text("改为${model.choices.find { it.id == category }?.name ?: "未分类"}，金额不变")
+                        if (!shop.isNullOrBlank() && category != null) Option("同时更新商家分类", "$shop · 仅影响之后的识别，撤销流水改类不撤销规则",sync) { sync = it }
+                    }
                 }
                 if (single == null) HorizontalDivider()
                 if (single == null) rows.take(10).forEach { row ->
@@ -77,7 +85,7 @@ internal fun BatchActions(model: BookModel, rows: List<EntryRow>, cancel: () -> 
                         when (operation) {
                             "删除" -> { check(model.voidHistory(ids)); null }
                             "恢复" -> { check(model.restoreHistory(ids)); null }
-                            else -> model.recategorize(rows, category)
+                            else -> model.recategorize(rows, category, shop.takeIf { sync })
                         }
                     }.onSuccess { done(operation, it) }
                         .onFailure { busy = false; error = "没有修改，请检查关联退款、分类或流水状态" }

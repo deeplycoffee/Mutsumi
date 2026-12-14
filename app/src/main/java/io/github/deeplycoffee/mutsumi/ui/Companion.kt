@@ -27,7 +27,8 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 
 internal fun themeLabel(style: String) = when (style) {
-    "Mortis·舞台" -> "墨提斯"
+    "Mortis·舞台" -> "Mortis"
+    "随机" -> "随机"
     "雨音" -> "雨音"
     else -> "日常"
 }
@@ -47,13 +48,13 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().selectableGroup().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("若葉·日常","雨音","Mortis·舞台").forEach { name ->
+                listOf("若葉·日常","雨音","Mortis·舞台","随机").forEach { name ->
                     CompositionLocalProvider(LocalStyle provides name) {
-                        val selected = d.style == name
+                        val selected = if (d.randomTheme) name == "随机" else d.style == name
                         val shape = MaterialTheme.shapes.medium
                         Column(Modifier.weight(1f).background(if (selected) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.surfaceContainer,shape)
-                            .selectable(selected, role = Role.RadioButton) { update(d.copy(style = name)) }.padding(vertical = 10.dp),
+                            .selectable(selected, role = Role.RadioButton) { update(if (name == "随机") d.copy(randomTheme = true).matchTheme(LocalDateTime.now()) else d.copy(style = name,randomTheme = false)) }.padding(vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(44.dp,10.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(
                                 listOf(sceneAccent,sceneInk)),MaterialTheme.shapes.large))
@@ -66,7 +67,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             if (d.artwork && d.company > 0) CoverPicker(d,update)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (d.stage) "墨提斯的陪伴" else "小睦的陪伴",Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
+                Text(if (d.stage) "Mortis 的陪伴" else "小睦的陪伴",Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
                 if (d.company > 0 && d.chibi) {
                     var pose by remember(d.stage) { mutableIntStateOf(0) }
                     Chibi(Pose.entries[pose], Modifier.size(64.dp).clickable(onClickLabel = "下一个动作") {
@@ -79,7 +80,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium)
             if (d.company > 0) {
                 Option("主题插画","总览与主题预览",d.artwork) { update(d.copy(artwork = it)) }
-                Option(if (d.stage) "Q 版墨提斯" else "Q 版小睦","轻点角色，切换八种动作",d.chibi) { update(d.copy(chibi = it)) }
+                Option(if (d.stage) "Q 版 Mortis" else "Q 版小睦","轻点角色，切换八种动作",d.chibi) { update(d.copy(chibi = it)) }
                 if (d.chibi) Option("微动效","滚动时静止，跟随系统动画设置",d.motion) { update(d.copy(motion = it)) }
                 Option("对白","时段问候与当日收支反馈",d.dialogue) { update(d.copy(dialogue = it)) }
                 if (d.company == 3 && d.dialogue && !d.privateMode) {
@@ -187,5 +188,17 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
         }
         if (d.dialogue) Text(message,Modifier.padding(start = 10.dp),style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun QuietCompanion(model: BookModel) {
+    val d = model.display
+    if (d.company != 3 || !d.chibi) return
+    var pose by remember(d.stage) { mutableStateOf(Pose.entries.random()) }
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp),contentAlignment = Alignment.Center) {
+        Chibi(pose,Modifier.size(60.dp).clickable(onClickLabel = "换个动作") {
+            pose = Pose.entries.filter { it != pose }.random()
+        }, d.stage, describe = true)
     }
 }

@@ -1,6 +1,8 @@
 package io.github.deeplycoffee.mutsumi.ui
 
 import androidx.compose.foundation.*
+import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -87,24 +89,37 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
     }
     BackHandler(filter != null) { detail = null }
     key(month, filter, calendar) {
-        var count by rememberSaveable { mutableIntStateOf(50) }
+        var count by remember { mutableIntStateOf(if (filter == null) 5 else 50) }
         var retry by remember { mutableIntStateOf(0) }
         var failed by remember { mutableStateOf(false) }
         val query = remember(count, retry) {
-            model.report(month, filter?.role, if (filter == null) 3 else count + 1)
+            model.report(month, filter?.role, count + 1)
                 .catch { failed = true }
         }
         val report by query.collectAsState(initial = null)
         val data = report.takeUnless { failed }
         val list = if (filter == null) scroll else rememberLazyListState()
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = Section)) {
+        val more = (data?.latest?.size ?: 0) > count
+        val pull = remember(count, more) {
+            object : NestedScrollConnection {
+                var distance = 0f
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (filter == null && more && source == NestedScrollSource.UserInput) {
+                        distance = if (available.y < 0) distance - available.y else 0f
+                        if (distance > 60f) { distance = 0f; count += 5 }
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize().nestedScroll(pull), state = list, contentPadding = PaddingValues(bottom = Section)) {
             if (filter == null) {
                 item {
                     MonthCover(month, current, data?.totals, display, calendar.span(month).takeIf { calendar.payday != 1 }?.label(),
                         bookName = if (display.privateMode) "账本" else model.bookName,
                         currency = model.selection.currency, choose = { if (!display.privateMode) picking = true },
                         change = { selected = it.toString() },
-                        privacy = { model.changeDisplay(display.copy(privateMode = !display.privateMode)) },
+                        privacy = { model.changeDisplay(display.copy(maskHome = !display.maskHome)) },
                         open = { detail = it })
                 }
             } else {
@@ -125,13 +140,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                 else -> {
                     if (filter == null) item {
                         if (model.selection.personalCny && month == current) InstantDeck(model, live, Modifier.padding(horizontal = Margin).padding(top = 12.dp))
-                        if (display.company == 3 && month == current && !display.privateMode) {
-                            CompanionLine(display, Scene.HOME, remaining = data.totals.remaining, scroll = list)
-                        }
-                        BudgetMeter(data.totals, display.privateMode) {
-                            planning = !display.privateMode
-                        }
-                        if (!display.privateMode && month == current) HomeLimits(model, month) { due -> if (due) bills = true else planning = true }
+                        HomeLimits(model, month, data.totals) { due -> if (due) bills = true else planning = true }
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -147,7 +156,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                             onClick = if (display.privateMode) null else ({ entry = row }))
                     }
                     if (data.latest.size > count) item {
-                        TextButton(onClick = { count += 50 }, modifier = Modifier.fillMaxWidth()) { Text("加载更多") }
+                        TextButton(onClick = { count += if (filter == null) 5 else 50 }, modifier = Modifier.fillMaxWidth()) { Text(if (filter == null) "继续上滑 · 再看五笔" else "加载更多") }
                     }
                 }
             }
@@ -156,30 +165,35 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
 }
 
 @Composable
-private fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, edit: () -> Unit) {
+internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean, edit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val remaining = totals.remaining
-    val amount = funds(remaining ?: totals.surplus, hidden)
-    val over = !hidden && remaining != null && remaining < 0
-    val tint = if (over) colors.error else colors.primary
+    val amount = remaining?.let { funds(it, hidden) } ?: "未设置"
+    val over = remaining != null && remaining < 0
+    val tint = when {
+        over -> colors.error
+        (totals.fraction ?: 0f) >= .8f -> Amber
+        else -> colors.primary
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(when {
-                remaining == null -> "当月结余"
+                remaining == null -> "本月预算"
+                summed -> "分类合计 · 剩余"
                 over -> "预算剩余 · 已超支"
                 else -> "预算剩余"
             }, Modifier.weight(1f))
-            TextButton(onClick = edit, enabled = !hidden) { Text(if (remaining == null) "设置预算" else "调整预算") }
+            TextButton(onClick = edit) { Text(if (remaining == null) "设置预算" else "调整预算") }
         }
         Text(amount, color = tint, style = AmountStyle.copy(fontSize = if (amount.length > 11) 23.sp else 29.sp))
         val limit = totals.limit
-        if (limit != null && !hidden) {
+        if (limit != null) {
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().height(7.dp).background(colors.primaryContainer, CircleShape)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(totals.fraction ?: 0f).background(tint, CircleShape))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(if (limit == 0L) 0f else 1f - (totals.fraction ?: 0f)).background(tint, CircleShape))
             }
             Spacer(Modifier.height(6.dp))
-            Text(if (limit == 0L) "零额度 · 预算 ${funds(0,false)}" else "已用 ${totals.usedPercent}%    ·    总额 ${funds(limit, false)}",
+            if (!hidden) Text(if (limit == 0L) "零额度 · 预算 ${funds(0,false)}" else "已用 ${totals.usedPercent}%    ·    总额 ${funds(limit, false)}",
                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
     }

@@ -63,3 +63,19 @@ fun Snapshot.guide(day: LocalDate, bills: List<Recurring>): DailyGuide {
     } else 0
     return DailyGuide(reserved,days,available?.div(days),daily?.left,warning,early)
 }
+
+// Only monthly category caps are additive. All spending counts against the home envelope.
+fun List<Allowance>.combined(expense: Long): MonthlyTotals? {
+    val caps = filter { it.cycle == Cycle.MONTH && it.category.isNotEmpty() }
+    if (caps.isEmpty()) return null
+    return try {
+        val total = caps.fold(0L) { sum, item -> Math.addExact(sum,item.cap) }
+        Math.subtractExact(total,expense)
+        MonthlyTotals(expense,0,total,explicitZero = total == 0L)
+    } catch (_: ArithmeticException) { null }
+}
+
+fun Snapshot.todayFor(limit: Allowance, day: LocalDate): Pair<Long,Long> {
+    val spent = spend.usage(Span(day), limit.category)
+    return spent to limit.left.coerceAtLeast(0).div(Span(day,limit.span.end).days)
+}

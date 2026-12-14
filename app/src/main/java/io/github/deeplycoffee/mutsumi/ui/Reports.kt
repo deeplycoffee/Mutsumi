@@ -181,12 +181,13 @@ internal fun Reports(model: BookModel) {
                 Categories(model, report, numbers, open)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(report.comparison(prior, model.selection.currency), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    TextButton({ open("收入 · ${span.label()}",report.incomes) }) { Text("收入 ${funds(report.income,false)} ›") }
+                    TextButton({ open("收入\n${span.label()}",report.incomes) }) { Text("收入 ${funds(report.income,false)} ›") }
                 }
                 HorizontalDivider()
+                if (period == Period.MONTH) CategoryMeters(model,data,data.budgets(LocalDate.now().takeIf { it in span } ?: span.start))
                 SixMonths(data.trend, numbers) { month, role -> trend = month to role }
                 HeatCalendar(report, numbers, open)
-                MerchantRank(report, open)
+                MerchantRank(model,report, open)
                 if (model.display.company == 3) key(span) { CompanionLine(model.display, Scene.REPORT) }
                 Spacer(Modifier.height(Section))
             }

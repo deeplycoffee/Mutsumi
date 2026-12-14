@@ -199,6 +199,7 @@ internal fun Settings(model: BookModel) {
                     }
                 }
             }
+            QuietCompanion(model)
             Spacer(Modifier.height(Section))
         }
     }

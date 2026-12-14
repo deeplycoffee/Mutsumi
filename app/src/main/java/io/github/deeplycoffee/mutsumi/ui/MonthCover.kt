@@ -27,14 +27,13 @@ internal fun MonthCover(
     bookName: String, currency: String, choose: () -> Unit,
     change: (YearMonth) -> Unit, privacy: () -> Unit, open: (Detail) -> Unit
 ) {
-    val hidden = display.privateMode
+    val hidden = display.privateMode || display.maskHome
     val expense = totals?.let { funds(it.expense, hidden) } ?: "—"
-    val income = totals?.let { funds(it.income, hidden) } ?: "—"
     fun shift(delta: Long) {
         val target = month.plusMonths(delta)
         if (target.year in 1..9998) change(target)
     }
-    val shade = LocalDensity.current.fontScale > 1.25f || expense.length > 9 || income.length > 10
+    val shade = LocalDensity.current.fontScale > 1.25f || expense.length > 9
     val art = currentArt(display,month.monthValue)
     Cover(art != null, imageId = art ?: R.drawable.rain, motion = display.motion) {
         if (shade && art != null) {
@@ -52,7 +51,7 @@ internal fun MonthCover(
             ) { _, dx -> travel += dx }
         }.padding(horizontal = Margin, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                if (hidden) Spacer(Modifier.weight(1f)) else {
+                if (display.privateMode) Spacer(Modifier.weight(1f)) else {
                     val label = if (currency == "CNY") bookName else "$bookName · $currency"
                     Box(Modifier.weight(1f).clickable(onClickLabel = "切换账本",onClick = choose)
                         .heightIn(min = 48.dp),contentAlignment = Alignment.CenterStart) {
@@ -61,9 +60,9 @@ internal fun MonthCover(
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
-                IconButton(onClick = privacy,modifier = Modifier.background(sceneInk.copy(alpha = .48f),CircleShape)) {
+                IconButton(onClick = privacy, enabled = !display.privateMode,modifier = Modifier.background(sceneInk.copy(alpha = .48f),CircleShape)) {
                     Icon(painterResource(if (hidden) R.drawable.ic_hidden else R.drawable.ic_eye),
-                        if (hidden) "显示金额" else "隐藏金额", modifier = Modifier.size(20.dp), tint = Color.White)
+                        if (hidden) "显示汇总金额" else "隐藏汇总金额", modifier = Modifier.size(20.dp), tint = Color.White)
                 }
             }
             if (art != null && roomy()) Spacer(Modifier.height(28.dp))
@@ -71,7 +70,7 @@ internal fun MonthCover(
                 val date = if (month.year == current.year) "${month.monthValue}月" else "${month.year}年${month.monthValue}月"
                 Text(if (display.folded) date else "$date · 净支出", color = Color.White,
                     modifier = Modifier.semantics { contentDescription = "${month.year} 年 ${month.monthValue} 月" },
-                    style = MaterialTheme.typography.bodyMedium)
+                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp))
                 IconButton(onClick = { shift(-1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) {
                     Text("‹", color = Color.White, fontSize = 23.sp)
                 }
@@ -80,7 +79,7 @@ internal fun MonthCover(
                 }
             }
             if (display.folded) {
-                Text("净支出  $expense   ·   收入  $income",color = Color.White,
+                Text("净支出  $expense",color = Color.White,
                     modifier = Modifier.clickable { open(Detail.All) }.heightIn(min = 48.dp))
                 return@Cover
             }
@@ -90,10 +89,9 @@ internal fun MonthCover(
                 Text(expense, color = Color.White, style = AmountStyle.copy(
                     fontSize = if (expense.length > 10) 22.sp else if (roomy()) 38.sp else 32.sp))
             }
-            Box(Modifier.clickable(enabled = totals != null) { open(Detail.Income) }
-                .heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                Text("收入   $income", color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.size(32.dp, 2.dp).background(Amber))
+            Spacer(Modifier.height(18.dp))
         }
     }
 }

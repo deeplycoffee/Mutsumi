@@ -24,6 +24,7 @@ import io.github.deeplycoffee.mutsumi.feature.entry.EntryPanel
 
 @Composable
 internal fun BookRoot(model: BookModel) {
+    FollowCover(model)
     var page by rememberSaveable { mutableStateOf(Page.Home) }
     CompositionLocalProvider(LocalSymbol provides model.selection.symbol,
         LocalReading provides remember(model.selection, model.display.privateMode) { LastReading() }) {

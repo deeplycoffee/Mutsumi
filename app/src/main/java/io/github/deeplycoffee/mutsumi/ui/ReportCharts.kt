@@ -1,6 +1,8 @@
 package io.github.deeplycoffee.mutsumi.ui
 
 import androidx.compose.foundation.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.catch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,13 +41,13 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
     val tints = listOf(ink) + palette.drop(1)
     val total = funds(report.expense,false)
     var expanded by rememberSaveable { mutableStateOf(false) }
-    fun inspect(s: Segment) = open(model.categoryName(s.key) + " · " + report.span.label(),s.rows)
+    fun inspect(s: Segment) = open(model.categoryName(s.key) + "\n" + report.span.label(),s.rows)
     val ring: @Composable () -> Unit = {
         Box(Modifier.size(if (roomy()) 174.dp else 150.dp),contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize().pointerInput(slices) {
                 detectTapGestures { tap ->
                     val delta = tap - Offset(size.width / 2f, size.height / 2f)
-                    if (delta.getDistance() < size.width * .35f || sum == 0L) open("净支出 · ${report.span.label()}",report.expenses)
+                    if (delta.getDistance() < size.width * .35f || sum == 0L) open("净支出\n${report.span.label()}",report.expenses)
                     else {
                         var angle = (atan2(delta.y,delta.x) * 180 / PI + 450) % 360
                         slices.firstOrNull {
@@ -92,7 +94,7 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
     }
     if (numbers || LocalDensity.current.fontScale > 1.15f || total.length > 11) {
         Column {
-            TextButton({ open("净支出 · ${report.span.label()}",report.expenses) }) { Text("净支出  $total  ›") }
+            TextButton({ open("净支出\n${report.span.label()}",report.expenses) }) { Text("净支出  $total  ›") }
             legend()
         }
     } else {
@@ -244,20 +246,47 @@ internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
 }
 
 @Composable
-internal fun MerchantRank(report: Breakdown, open: OpenRows) {
+internal fun MerchantRank(model: BookModel, report: Breakdown, open: OpenRows) {
     var all by rememberSaveable { mutableStateOf(false) }
     Column {
         Text("商家排行",style = MaterialTheme.typography.titleLarge)
         if (report.merchants.isEmpty()) Text("暂无记录")
         report.merchants.take(if (all) Int.MAX_VALUE else 5).forEachIndexed { i, s ->
             val label = s.key.ifEmpty { "商家未填写" }
-            Row(Modifier.fillMaxWidth().clickable { open(label + " · " + report.span.label(),s.rows) }
+            Row(Modifier.fillMaxWidth().clickable { open(label + "\n" + report.span.label(),s.rows) }
                 .padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
                 Text(if (s.key.isEmpty()) "—" else (i+1).toString().padStart(2,'0'),style = AmountStyle.copy(fontSize = 18.sp),color = MaterialTheme.colorScheme.primary)
                 Text(label,Modifier.weight(1f).padding(horizontal = 12.dp))
+                if (s.key.isNotBlank() && model.selection.personalCny) MerchantButton(model,s.key)
                 Text(funds(s.amount,false))
             }
         }
         if (report.merchants.size > 5) TextButton({ all = !all }) { Text(if (all) "收起" else "查看全部") }
     }
+}
+
+@Composable
+internal fun MerchantButton(model: BookModel, shop: String) {
+    var edit by remember(shop) { mutableStateOf(false) }
+    TextButton({ edit = true }) { Text("改分类") }
+    if (!edit) return
+    val rules by remember { model.rules.catch { emit(emptyList()) } }.collectAsState(emptyList())
+    val current = rules.find { it.merchant == shop }?.category
+    var choice by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(onDismissRequest = { edit = false },title = { Text(shop) },text = {
+        Column {
+            Text("只更新商家记忆，已有流水保持原分类。")
+            ExpensePicker(model,choice ?: current) { choice = it }
+            if (failed) Text("未能保存，请重试",color = MaterialTheme.colorScheme.error)
+        }
+    },confirmButton = {
+        TextButton({
+            val selected = choice ?: return@TextButton
+            scope.launch {
+                runCatching { model.rememberMerchant(shop,selected) }.onSuccess { edit = false }.onFailure { failed = true }
+            }
+        },enabled = choice != null) { Text("保存") }
+    },dismissButton = { TextButton({ edit = false }) { Text("取消") } })
 }

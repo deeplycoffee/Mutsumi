@@ -145,6 +145,8 @@ interface Inbox {
 
     @Query("SELECT * FROM merchant_rule ORDER BY merchant")
     fun rules(): Flow<List<MerchantRule>>
+    @Query("SELECT merchant FROM candidate WHERE entryId=:id AND merchant IS NOT NULL ORDER BY received DESC,id LIMIT 1")
+    suspend fun merchantFor(id: String): String?
     @Query("SELECT category FROM merchant_rule WHERE merchant=:name")
     suspend fun category(name: String): String?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
