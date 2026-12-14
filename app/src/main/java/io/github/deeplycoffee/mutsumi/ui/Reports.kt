@@ -184,8 +184,8 @@ internal fun Reports(model: BookModel) {
                     TextButton({ open("收入\n${span.label()}",report.incomes) }) { Text("收入 ${funds(report.income,false)} ›") }
                 }
                 HorizontalDivider()
-                if (period == Period.MONTH) CategoryMeters(model,data,data.budgets(LocalDate.now().takeIf { it in span } ?: span.start))
                 SixMonths(data.trend, numbers) { month, role -> trend = month to role }
+                if (period == Period.MONTH) CategoryMeters(model,data,data.budgets(LocalDate.now().takeIf { it in span } ?: span.start))
                 HeatCalendar(report, numbers, open)
                 MerchantRank(model,report, open)
                 if (model.display.company == 3) key(span) { CompanionLine(model.display, Scene.REPORT) }

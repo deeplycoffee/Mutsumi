@@ -38,7 +38,7 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
     val sum = report.positive
     val colors = MaterialTheme.colorScheme
     val ink = colors.primary
-    val tints = listOf(ink) + palette.drop(1)
+    val tints = if (LocalStyle.current == "Mortis·舞台") listOf(ink,Color(0xFFC498A4),Mist,Amber,Color(0xFF76928C),Color(0xFF947895)) else listOf(ink) + palette.drop(1)
     val total = funds(report.expense,false)
     var expanded by rememberSaveable { mutableStateOf(false) }
     fun inspect(s: Segment) = open(model.categoryName(s.key) + "\n" + report.span.label(),s.rows)
@@ -57,13 +57,13 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
                     }
                 }
             }) {
-                val width = size.width * .083f
+                val width = size.width * .112f
                 drawCircle(colors.surfaceContainer, size.width / 2 - width / 2, style = Stroke(width))
                 var angle = -90f
                 slices.forEachIndexed { i, part ->
                     if (part.amount > 0) {
                         val sweep = 360f * part.amount / sum
-                        val gap = if (part.amount == sum) 0f else min(3f, sweep / 4)
+                        val gap = if (part.amount == sum) 0f else min(1f, sweep / 4)
                         drawArc(tints[i % tints.size], angle + gap / 2, sweep - gap, false,
                             Offset(width / 2, width / 2), androidx.compose.ui.geometry.Size(size.width-width,size.height-width),style = Stroke(width))
                         angle += sweep
@@ -72,7 +72,7 @@ internal fun Categories(model: BookModel, report: Breakdown, numbers: Boolean, o
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("净支出", style = MaterialTheme.typography.labelMedium)
-                Text(total, style = AmountStyle.copy(fontSize = if (total.length > 8) 16.sp else 20.sp))
+                Text(total, color = ink, style = AmountStyle.copy(fontSize = if (total.length > 8) 16.sp else 20.sp))
             }
         }
     }

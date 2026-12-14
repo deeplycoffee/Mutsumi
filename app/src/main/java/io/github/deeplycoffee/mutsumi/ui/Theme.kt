@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.sp
 
 internal val Margin = 20.dp
 internal val Section = 24.dp
-internal val Peacock = Color(0xFF386B63)
+internal val Peacock = Color(0xFF286259)
 internal val CoverInk = Color(0xFF163B38)
 internal val Amber = Color(0xFFD8B576)
 internal val Mist = Color(0xFFB8ACCE)
@@ -25,10 +25,10 @@ internal val AmountStyle = TextStyle(
 private val Day = lightColorScheme(
     primary = Peacock, onPrimary = Color.White,
     primaryContainer = Color(0xFFE0ECE8), onPrimaryContainer = Color(0xFF28584F),
-    surface = Color(0xFFF6F8FA), onSurface = Color(0xFF203243),
+    surface = Color(0xFFFBFCFB), onSurface = Color(0xFF202C29),
     onSurfaceVariant = Color(0xFF52646C), outlineVariant = Color(0xFFDCE4E6),
     secondaryContainer = Color(0xFFE0ECE8), onSecondaryContainer = CoverInk,
-    surfaceContainerHigh = Color(0xFFF6F8FA), surfaceContainer = Color(0xFFEDF3F2),
+    surfaceContainerHigh = Color(0xFFFBFCFB), surfaceContainer = Color(0xFFEDF3F2),
     surfaceContainerLowest = Color.White
 )
 private val Night = darkColorScheme(
@@ -49,8 +49,9 @@ internal fun roomy(): Boolean {
 }
 
 private fun typography(large: Boolean) = Typography(
-    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 29.sp else 26.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 22.sp else 20.sp, fontWeight = FontWeight.Bold),
+    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 29.sp else 26.sp, fontWeight = FontWeight.SemiBold),
+    titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 22.sp else 20.sp, fontWeight = FontWeight.SemiBold),
+    titleMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 18.sp else 17.sp, fontWeight = FontWeight.Medium),
     bodyLarge = TextStyle(fontSize = if (large) 18.sp else 16.sp),
     bodyMedium = TextStyle(fontSize = if (large) 15.sp else 14.sp),
     labelMedium = TextStyle(fontSize = if (large) 14.sp else 13.sp)
@@ -76,10 +77,10 @@ internal fun BookTheme(dark: Boolean?, style: String = "若葉·日常", content
     val palette = if (!rain && style != "Mortis·舞台") base else {
         fun tone(dayBlue: Long, nightBlue: Long, dayWine: Long, nightWine: Long) =
             Color(if (rain) { if (night) nightBlue else dayBlue } else if (night) nightWine else dayWine)
-        val primary = tone(0xFF405F82,0xFFB6D3F3,0xFF87405B,0xFFF1B6C7)
+        val primary = tone(0xFF405F82,0xFFB6D3F3,0xFF79374E,0xFFF1B6C7)
         val layer = tone(0xFFDFEAF9,0xFF273D59,0xFFF4DFE6,0xFF502D40)
         val ink = tone(0xFF192B47,0xFFE4EDFF,0xFF382131,0xFFF8E6EC)
-        val surface = tone(0xFFF4F7FC,0xFF131C2D,0xFFFCF7F6,0xFF211923)
+        val surface = tone(0xFFF4F7FC,0xFF131C2D,0xFFFDFBFC,0xFF211923)
         val raised = tone(0xFFEAF0F9,0xFF1E2B40,0xFFF5EBEE,0xFF302330)
         base.copy(primary = primary, onPrimary = if (night) surface else Color.White,
             primaryContainer = layer, onPrimaryContainer = ink, secondaryContainer = layer,

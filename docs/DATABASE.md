@@ -157,3 +157,7 @@ M15 第七轮无表结构变化。display 文件内 maskHome、sumCategories、d
 ## M15 第八轮
 
 Room v11 不变。display 保留小睦 6 折叠、7 旧主题、8 小满，新增 9–12，Mortis 新增 7–10。外部键各为 1000–9999，缺包时跳过，全部不可用时回到内置轮播。偏好随加密备份，noBackupFilesDir 下的 characters.zip 不随账本迁移。weather_local 单独存城市与小时预报，关闭联网清除。仅旧手选天气随 display 迁移，恢复账本不会开启新的联网授权。
+
+## M15 第十轮
+
+Room v11 不变。Mortis 新增 11 暮窗，旧键不动。display 偏好 temporaryKey 为主题内稳定编号（日常正数，舞台负数，0 未指定），temporarySlot 为本地时段编号，默认 -1。随 display 备份，过期或资源缺失时回到计划，不修改轮播集合和固定封面。

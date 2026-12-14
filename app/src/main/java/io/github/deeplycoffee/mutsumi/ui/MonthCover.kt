@@ -25,10 +25,13 @@ import java.time.YearMonth
 
 @Composable
 internal fun MonthCover(
+    model: io.github.deeplycoffee.mutsumi.BookModel,
     month: YearMonth, current: YearMonth, totals: MonthlyTotals?, display: Display, range: String?,
     bookName: String, currency: String, choose: () -> Unit,
     change: (YearMonth) -> Unit, privacy: () -> Unit, open: (Detail) -> Unit
 ) {
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) CoverOverride(display,model::changeDisplay) { choosing = false }
     val hidden = display.privateMode || display.maskHome
     val expense = totals?.let { funds(it.expense, hidden) } ?: "—"
     fun shift(delta: Long) {
@@ -55,18 +58,19 @@ internal fun MonthCover(
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
                 if (display.privateMode) Spacer(Modifier.weight(1f)) else {
                     val label = if (currency == "CNY") bookName else "$bookName · $currency"
-                    Box(Modifier.weight(1f).clickable(onClickLabel = "切换账本",onClick = choose)
-                        .heightIn(min = 48.dp),contentAlignment = Alignment.CenterStart) {
-                        Text("$label ▾", color = Color.White.copy(alpha = .94f), style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = FontFamily.SansSerif,fontWeight = FontWeight.Medium,letterSpacing = .4.sp),
+                    Column(Modifier.weight(1f).clickable(onClickLabel = "切换账本",onClick = choose)
+                        .heightIn(min = 48.dp),verticalArrangement = Arrangement.Center) {
+                        Text("$label ▾", color = Color.White.copy(alpha = .94f), style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Medium,letterSpacing = .7.sp),
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        CoverFlourish()
                     }
                 }
                 if (!display.privateMode && month == current && display.company > 0) {
                     val weather = LocalWeather.current
                     val today = java.time.LocalDate.now()
                     val sky = weather?.now
-                    if (sky != null) WeatherSummary(sky)
+                    if (sky != null) WeatherSummary(sky,display)
                     else if (weather?.city == null && display.weather.startsWith("$today|"))
                         Text(display.weather.substringAfter('|'),Modifier.padding(horizontal = 10.dp),color = Color.White)
                 }
@@ -98,7 +102,7 @@ internal fun MonthCover(
             Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }
                 .semantics { contentDescription = "净支出" }.heightIn(min = 48.dp)) {
                 Text(expense,color = Color.White,style = AmountStyle.copy(
-                    fontFamily = FontFamily.SansSerif,fontWeight = FontWeight.Light,letterSpacing = (-.6).sp,
+                    letterSpacing = (-.4).sp,
                     fontSize = when {
                         expense.length > 10 -> 22.sp
                         shade -> 28.sp
@@ -108,5 +112,32 @@ internal fun MonthCover(
             }
             Spacer(Modifier.height(10.dp))
         }
+        if (art != null && !display.privateMode) ChangeCoverButton(Modifier.align(Alignment.BottomEnd)) { choosing = true }
+    }
+}
+
+@Composable
+internal fun CoverFlourish() {
+    Canvas(Modifier.size(42.dp,8.dp)) {
+        val w = size.width
+        val h = size.height
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f,.8f*h)
+            cubicTo(.35f*w,0f,.55f*w,h,w,.1f*h)
+            cubicTo(.56f*w,1.28f*h,.39f*w,.14f*h,0f,.8f*h)
+            moveTo(.32f*w,h)
+            lineTo(.45f*w,.48f*h)
+            lineTo(.63f*w,0f)
+        }
+        drawPath(path,Color(0xFFF2D7A4))
+    }
+}
+
+@Composable
+internal fun ChangeCoverButton(modifier: Modifier, click: () -> Unit) {
+    Box(modifier.padding(end = 10.dp).heightIn(min = 48.dp).clickable(onClickLabel = "临时换封面",onClick = click),
+        contentAlignment = Alignment.Center) {
+        Text("换封面",Modifier.background(sceneInk.copy(alpha = .63f),CircleShape).padding(horizontal = 10.dp,vertical = 5.dp),
+            color = Color.White,style = MaterialTheme.typography.labelMedium)
     }
 }

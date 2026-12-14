@@ -27,22 +27,7 @@ internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Lon
             else -> say("本期还有余量。慢慢安排。", "预算还有余地，留给哪一幕？", WATCH, CHECK)
         }
         if (d.company == 3 && forecast != null) {
-            val sky = forecast.current
-            val degrees = "${sky.degrees}°C"
-            when {
-                sky.sky == "雪" -> say("外面下雪了，慢慢走。","雪落得好轻。像一场无声的谢幕。",WATCH,HUG)
-                sky.sky == "雷雨" -> say("有雷雨。先在这里坐一会儿？","雷声抢了我的开场。等雨小一点吧。",PAUSE,WATCH)
-                sky.wet -> say("带伞了吗？我这边还有位置。","今天的道具清单里，别漏了伞。",HUG,CHECK)
-                forecast.upcoming != null -> say("待会儿可能有雨雪。带上伞吧。","接下来两小时，伞也许要登场了。",WATCH,CHECK)
-                sky.sky == "雾" -> say("雾里，路灯也变柔和了。","今天连街道都有舞台烟雾。",WATCH,THINK)
-                sky.sky == "晴" -> say("有阳光。想把琴拿到窗边。","晴天。帽檐下的光刚刚好。",MUSIC,WATCH)
-                else -> say("今天的云，像揉皱的谱子。","云层后面，藏着谁的聚光灯？",THINK,WATCH)
-            }
-            when {
-                sky.degrees <= 5 -> say("只有$degrees。围巾，别忘了。","$degrees。披肩分你一半。",HUG,REST)
-                sky.degrees >= 30 -> say("$degrees。喝一口水，再继续吧。","$degrees。中场休息，冰水一杯。",PAUSE)
-                else -> say("$degrees。要一起走一段吗？","$degrees。散场后，陪我走走吧。",WATCH,HUG)
-            }
+            addAll(weatherReadings(d,forecast))
         } else if (d.company == 3 && d.weather.startsWith("${now.toLocalDate()}|")) {
             val place = d.city.ifBlank { "今天" }
             when (d.weather.substringAfter('|')) {
@@ -82,3 +67,25 @@ internal fun readings(d: Display, now: LocalDateTime, scene: Scene, expense: Lon
 
 internal fun greeting(d: Display, now: LocalDateTime, expense: Long?, remaining: Long?, saved: Boolean) =
     readings(d, now, Scene.HISTORY, expense, remaining, saved).first().text
+
+internal fun weatherReadings(d: Display, forecast: io.github.deeplycoffee.mutsumi.data.WeatherNow) = buildList {
+    fun say(daily: String, stage: String, vararg poses: Pose) {
+        for (pose in poses) add(LineReading(if (d.stage) stage else daily, pose))
+    }
+    val sky = forecast.current
+    val degrees = "${sky.degrees}°C"
+    when {
+        sky.sky == "雪" -> say("外面下雪了，慢慢走。","雪落得好轻。像一场无声的谢幕。",WATCH,HUG)
+        sky.sky == "雷雨" -> say("有雷雨。先在这里坐一会儿？","雷声抢了我的开场。等雨小一点吧。",PAUSE,WATCH)
+        sky.wet -> say("带伞了吗？我这边还有位置。","今天的道具清单里，别漏了伞。",HUG,CHECK)
+        forecast.upcoming != null -> say("待会儿可能有雨雪。带上伞吧。","接下来两小时，伞也许要登场了。",WATCH,CHECK)
+        sky.sky == "雾" -> say("雾里，路灯也变柔和了。","今天连街道都有舞台烟雾。",WATCH,THINK)
+        sky.sky == "晴" -> say("有阳光。想把琴拿到窗边。","晴天。帽檐下的光刚刚好。",MUSIC,WATCH)
+        else -> say("今天的云，像揉皱的谱子。","云层后面，藏着谁的聚光灯？",THINK,WATCH)
+    }
+    when {
+        sky.degrees <= 5 -> say("只有$degrees。围巾，别忘了。","$degrees。披肩分你一半。",HUG,REST)
+        sky.degrees >= 30 -> say("$degrees。喝一口水，再继续吧。","$degrees。中场休息，冰水一杯。",PAUSE)
+        else -> say("$degrees。要一起走一段吗？","$degrees。散场后，陪我走走吧。",WATCH,HUG)
+    }
+}

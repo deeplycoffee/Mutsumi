@@ -50,7 +50,9 @@ data class Display(
     val maskHome: Boolean = false,
     val sumCategories: Boolean = false,
     val dailyCategories: Boolean = false,
-    val randomTheme: Boolean = false
+    val randomTheme: Boolean = false,
+    val temporaryKey: Int = 0,
+    val temporarySlot: Long = -1L
 ) {
     val stage get() = style == "Mortis·舞台"
     val title get() = if (stage) "Mortis账本" else "小睦账本"
@@ -134,11 +136,12 @@ class BookModel(application: Application) : AndroidViewModel(application) {
             preferences.getString("weather",null).orEmpty(), preferences.getString("city",null).orEmpty(),
             preferences.getInt("cover",0).takeIf { it in 0..6 || it in 8..12 || it in 1000..9999 } ?: 0,
             preferences.getBoolean("stageFolded",preferences.getInt("cover",0) == 6),
-            preferences.getInt("stageCover",0).takeIf { it in 0..10 || it in 1000..9999 } ?: 0,
+            preferences.getInt("stageCover",0).takeIf { it in 0..11 || it in 1000..9999 } ?: 0,
             preferences.getStringSet("dailyRotation",null).orEmpty(),
             preferences.getStringSet("stageRotation",null).orEmpty(),
             preferences.getBoolean("maskHome",false), preferences.getBoolean("sumCategories",false),
-            preferences.getBoolean("dailyCategories",false), preferences.getBoolean("randomTheme",false)
+            preferences.getBoolean("dailyCategories",false), preferences.getBoolean("randomTheme",false),
+            preferences.getInt("temporaryKey",0), preferences.getLong("temporarySlot",-1L)
         )
     )
         private set
@@ -146,6 +149,7 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     fun changeDisplay(next: Display) {
         display = next
         preferences.edit().apply {
+            putInt("temporaryKey",next.temporaryKey).putLong("temporarySlot",next.temporarySlot)
             putString("style",next.style).putInt("company",next.company)
             putBoolean("chibi",next.chibi).putBoolean("motion",next.motion)
             putBoolean("dialogue",next.dialogue).putBoolean("touch",next.touch)

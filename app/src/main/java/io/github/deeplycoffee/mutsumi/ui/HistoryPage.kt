@@ -192,8 +192,8 @@ internal fun History(
                 }
                 item {
                     Surface(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 8.dp),
-                        shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLowest, tonalElevation = 1.dp) {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        shape = RoundedCornerShape(10.dp), color = colors.surfaceContainer) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text("${periodLabel}支出", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
@@ -406,12 +406,11 @@ private fun MonthCalendar(span: Span, totals: Map<String, DayTotal>, selected: S
                         val fill = when {
                             selected == key -> colors.primary
                             date == today -> colors.primaryContainer
-                            active -> colors.surfaceContainer
                             else -> Color.Transparent
                         }
                         val ink = if (selected == key) colors.onPrimary else colors.primary
                         Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onSelect(date) }
-                            .padding(2.dp).background(fill, RoundedCornerShape(12.dp)).semantics { contentDescription = date.toString() },
+                            .padding(4.dp).background(fill, CircleShape).semantics { contentDescription = date.toString() },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             Text(if (date.dayOfMonth == 1 && date != span.start) "${date.monthValue}/1" else date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium,
                                 color = if (selected == key || date == today) ink else colors.onSurface)

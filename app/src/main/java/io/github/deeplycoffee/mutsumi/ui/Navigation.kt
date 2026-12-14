@@ -40,7 +40,7 @@ internal fun BookBar(current: Page, select: (Page) -> Unit, add: () -> Unit) {
             if (page == Page.Reports) {
                 IconButton(
                     onClick = add,
-                    modifier = Modifier.size(if (roomy()) 60.dp else 52.dp).clip(CircleShape).background(
+                    modifier = Modifier.size(if (roomy()) 54.dp else 48.dp).clip(CircleShape).background(
                         Brush.linearGradient(listOf(sceneAccent, sceneInk))
                     )
                 ) {
@@ -50,13 +50,13 @@ internal fun BookBar(current: Page, select: (Page) -> Unit, add: () -> Unit) {
             val active = current == page
             val tint = if (active) colors.primary else colors.onSurfaceVariant
             Column(
-                Modifier.weight(1f).heightIn(min = if (roomy()) 64.dp else 54.dp)
+                Modifier.weight(1f).heightIn(min = if (roomy()) 57.dp else 50.dp)
                     .selectable(active, role = Role.Tab) { select(page) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Box(
-                    Modifier.clip(CircleShape).background(if (active) colors.primaryContainer else colors.surface)
+                    Modifier
                         .padding(horizontal = 10.dp, vertical = 2.dp)
                 ) {
                     if (page.icon != null) Icon(page.icon, null, tint = tint)

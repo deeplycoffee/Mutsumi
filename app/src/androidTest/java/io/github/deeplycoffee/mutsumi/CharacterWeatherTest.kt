@@ -47,8 +47,8 @@ class CharacterWeatherTest {
             assertEquals(-1000,d.liveCover(12,time))
             assertNotNull(CharacterPack.decode(-1000))
             assertNotNull(CharacterPack.decode(R.drawable.mortis_0))
-            val draws = (0L..43L).map { d.copy(randomTheme = true).liveCover(12,time.plusHours(8*it)) }
-            assertEquals(22,draws.toSet().size)
+            val draws = (0L..45L).map { d.copy(randomTheme = true).liveCover(12,time.plusHours(8*it)) }
+            assertEquals(23,draws.toSet().size)
             assertTrue(runCatching { CharacterPack.install(app,pack("../daily_1000_试.jpg")) }.isFailure)
             assertTrue(runCatching { CharacterPack.install(app,pack("daily_1000_甲.jpg","daily_1000_乙.jpg")) }.isFailure)
             assertNotNull(CharacterPack.decode(-1000))

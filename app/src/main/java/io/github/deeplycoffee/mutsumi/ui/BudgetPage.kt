@@ -347,8 +347,8 @@ internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allow
     var expanded by remember(rows) { mutableStateOf(false) }
     var focused by remember(rows,hidden) { mutableStateOf<Allowance?>(null) }
     val daily = model.display.dailyCategories && !hidden
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).background(colors.surfaceContainer,MaterialTheme.shapes.large)
-        .padding(horizontal = 16.dp, vertical = 12.dp)) {
+    HorizontalDivider(thickness = .5.dp)
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("分类余量",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
             if (daily && rows.any { it.span.days > 1 && day >= it.span.start })
@@ -370,6 +370,8 @@ internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allow
                 focused = if (selected) null else item
             }.heightIn(min = 48.dp).padding(vertical = 9.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(androidx.compose.ui.res.painterResource(categoryIcon(item.category)),null,Modifier.size(20.dp),tint = colors.primary)
+                    Spacer(Modifier.width(9.dp))
                     Text(if (item.cycle == Cycle.MONTH) name else "$name · ${cycles[item.cycle]}",
                         Modifier.weight(1f),style = MaterialTheme.typography.bodyMedium)
                     if (!hidden) Text(balance(item),style = MaterialTheme.typography.labelLarge,
@@ -385,6 +387,7 @@ internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allow
         }
         if (rows.size > 3) TextButton({ expanded = !expanded }) { Text(if (expanded) "收起" else "查看全部 ${rows.size} 项") }
     }
+    HorizontalDivider(thickness = .5.dp)
 }
 
 @Composable

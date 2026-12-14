@@ -110,16 +110,16 @@ internal fun SubHeader(parent: String, title: String, back: () -> Unit, action: 
 @Composable
 internal fun BookTabs(labels: List<String>, selected: Int, modifier: Modifier = Modifier, choose: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(modifier.selectableGroup().background(colors.surfaceContainer, CircleShape).padding(horizontal = 3.dp),
+    Row(modifier.selectableGroup().padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         labels.forEachIndexed { index, label ->
             val active = index == selected
             Box(Modifier.weight(maxOf(2, label.length).toFloat()).heightIn(min = 48.dp).clip(CircleShape)
                 .selectable(active, role = Role.Tab) { choose(index) }, contentAlignment = Alignment.Center) {
                 Text(label, Modifier.fillMaxWidth().background(
-                    if (active) colors.primary else colors.surfaceContainer, CircleShape).padding(vertical = 6.dp),
+                    if (active) colors.primary else colors.surface, CircleShape).padding(vertical = 6.dp),
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
-                    color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                    color = if (active) colors.onPrimary else colors.onSurface)
             }
         }
     }

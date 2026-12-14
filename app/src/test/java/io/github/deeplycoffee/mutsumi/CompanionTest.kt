@@ -86,19 +86,38 @@ class CompanionTest {
         assertEquals(stage.artId(12,morning.plusHours(11)),stage.artId(12,morning.plusHours(19)))
     }
 
+    @Test fun temporaryArtKeepsPlaylistAndResetsOnTime() {
+        val d = display.copy(dailyRotation = setOf("1","8"),stageCover = 4)
+        val pick = d.forThisSlot(2,morning)
+        assertEquals(R.drawable.rain,pick.liveCover(12,morning))
+        assertEquals(d.dailyRotation,pick.dailyRotation)
+        val noon = morning.withHour(11)
+        assertEquals(d.liveCover(12,noon),pick.liveCover(12,noon))
+        val random = d.copy(randomTheme = true)
+        val evening = morning.withHour(19)
+        val theatre = random.forThisSlot(-11,evening)
+        assertTrue(theatre.randomTheme && theatre.stage)
+        assertEquals(4,theatre.stageCover)
+        assertEquals(R.drawable.sunset,theatre.liveCover(12,evening.plusHours(10)))
+        val next = evening.plusHours(11)
+        assertEquals(random.liveCover(12,next),theatre.liveCover(12,next))
+        assertEquals(random.matchTheme(next).style,theatre.matchTheme(next).style)
+        assertEquals(random.matchTheme(evening),theatre.forThisSlot(0,evening))
+    }
+
     @Test fun allAlbumsFollowTheirCharacterAndStayStableWithinSlot() {
         val random = display.copy(randomTheme = true,cover = 6,stageFolded = true)
-        val images = (0L..39L).map {
+        val images = (0L..41L).map {
             val time = morning.plusHours(it*8)
             val d = random.matchTheme(time)
             assertEquals(d.artId(12,time),d.artId(12,time.plusMinutes(15)))
-            assertTrue((1..10).any { key ->
+            assertTrue((1..if (d.stage) 11 else 10).any { key ->
                 d.copy(randomTheme = false,cover = if (key >= 6) key+2 else key,stageFolded = false,stageCover = key)
                     .artId(12,time) == d.artId(12,time)
             })
             d.artId(12,time)
         }
-        assertEquals(20,images.toSet().size)
+        assertEquals(21,images.toSet().size)
     }
 
     @Test fun categoryTotalExcludesDailyWeeklyAndOverallCaps() {
@@ -114,7 +133,7 @@ class CompanionTest {
 
     @Test fun liveSelectionChangesAtEachBoundaryIncludingAcrossDecks() {
         val start = morning.withHour(6)
-        for (size in 1..10) {
+        for (size in 1..11) {
             val d = display.copy(style = "Mortis·舞台", stageRotation = (1..size).map { it.toString() }.toSet())
             val draws = (0L..13L).flatMap { n ->
                 listOf(6,11,18).map { h ->

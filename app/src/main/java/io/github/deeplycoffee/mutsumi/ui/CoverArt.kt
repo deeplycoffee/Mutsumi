@@ -43,7 +43,8 @@ private val stageBase = listOf(
     Painting(3,"返场",R.drawable.encore), Painting(4,"樱桃",R.drawable.cafe),
     Painting(5,"末班车",R.drawable.lasttrain), Painting(6,"休止符",R.drawable.rehearsal),
     Painting(7,"余音",R.drawable.afterglow), Painting(8,"纸鹤",R.drawable.paperbird),
-    Painting(9,"回旋",R.drawable.waltz), Painting(10,"未寄",R.drawable.letter)
+    Painting(9,"回旋",R.drawable.waltz), Painting(10,"未寄",R.drawable.letter),
+    Painting(11,"暮窗",R.drawable.sunset)
 )
 private val dailyArt get() = dailyBase + CharacterPack.active.daily
 private val stageArt get() = stageBase + CharacterPack.active.stage
@@ -65,6 +66,17 @@ private fun slot(now: LocalDateTime): Long {
     return day * 3 + when (now.hour) { in 6..10 -> 0; in 11..17 -> 1; else -> 2 }
 }
 
+// Signed keys are stable across builds, unlike Android resource IDs.
+internal fun Display.forThisSlot(key: Int, now: LocalDateTime): Display =
+    copy(temporaryKey = key, temporarySlot = if (key == 0) -1L else slot(now)).matchTheme(now)
+
+private fun Display.temporary(now: LocalDateTime): Painting? {
+    if (temporaryKey == 0 || temporarySlot != slot(now)) return null
+    val theatre = temporaryKey < 0
+    if (!randomTheme && theatre != stage) return null
+    return (if (theatre) stageArt else dailyArt).find { it.key == kotlin.math.abs(temporaryKey) }
+}
+
 private val allArt get() = dailyArt + stageArt
 // A complete deck per cycle. Keep the last draw fixed so boundaries never repeat.
 private fun draw(now: LocalDateTime, images: List<Painting> = allArt): Painting {
@@ -81,19 +93,20 @@ private fun draw(now: LocalDateTime, images: List<Painting> = allArt): Painting 
 
 internal fun Display.matchTheme(now: LocalDateTime): Display {
     if (!randomTheme) return this
-    return copy(style = if (draw(now) in stageArt) "Mortis·舞台" else "若葉·日常")
+    return copy(style = if ((temporary(now) ?: draw(now)) in stageArt) "Mortis·舞台" else "若葉·日常")
 }
 
 @Composable
 internal fun FollowCover(model: io.github.deeplycoffee.mutsumi.BookModel) {
-    if (!model.display.randomTheme || model.display.company == 0) return
+    val display = model.display
+    if ((!display.randomTheme && display.temporaryKey == 0) || display.company == 0) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle,CharacterPack.active) {
+    LaunchedEffect(lifecycle,CharacterPack.active,display.temporarySlot,display.randomTheme) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 val now = LocalDateTime.now()
                 val d = model.display
-                val next = d.matchTheme(now)
+                val next = if (d.temporaryKey != 0 && d.temporary(now) == null) d.forThisSlot(0,now) else d.matchTheme(now)
                 if (next != d) model.changeDisplay(next)
                 kotlinx.coroutines.delay((60L - now.minute) * 60000 - now.second * 1000)
             }
@@ -123,10 +136,12 @@ internal fun Display.artId(month: Int, now: LocalDateTime): Int? {
     return images[index].image
 }
 
-internal fun Display.liveCover(month: Int, now: LocalDateTime): Int? =
-    if (artwork && company > 0 && !folded && !randomTheme && choice == 0 && month == now.monthValue)
-        draw(now,pool).image
+internal fun Display.liveCover(month: Int, now: LocalDateTime): Int? {
+    if (!artwork || company == 0 || folded) return null
+    temporary(now)?.let { return it.image }
+    return if (!randomTheme && choice == 0 && month == now.monthValue) draw(now,pool).image
     else artId(month,now)
+}
 
 @Composable
 internal fun currentArt(display: Display, month: Int): Int? {
@@ -145,14 +160,15 @@ internal fun currentArt(display: Display, month: Int): Int? {
 }
 
 @Composable
-internal fun CoverPicker(d: Display, update: (Display) -> Unit) {
+internal fun CoverPicker(d: Display, save: (Display) -> Unit) {
+    fun update(value: Display) = save(value.copy(temporaryKey = 0,temporarySlot = -1L))
     val colors = MaterialTheme.colorScheme
     fun select(id: Int) {
         update(if (d.stage) d.copy(stageCover = id,stageFolded = false) else d.copy(cover = id))
     }
     val rotating = !d.randomTheme && !d.folded && d.choice == 0
     val included = d.pool
-    val highlighted = if (d.randomTheme) draw(LocalDateTime.now()) else null
+    val highlighted = if (d.randomTheme) d.temporary(LocalDateTime.now()) ?: draw(LocalDateTime.now()) else null
     if (d.randomTheme) Text("全画册 · 早午晚随机，点选任一幅固定主题",style = MaterialTheme.typography.labelMedium)
     else Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
         Text("封面",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
@@ -249,7 +265,47 @@ internal fun CoverPainting(id: Int, motion: Boolean, modifier: Modifier) {
                 if (motion) alpha.animateTo(1f,tween(180)) else alpha.snapTo(1f)
             }
             Image(it.asImageBitmap(),null,modifier,contentScale = ContentScale.Crop,
-                alignment = androidx.compose.ui.Alignment.CenterEnd,alpha = alpha.value)
+                alignment = if (id == R.drawable.sunset) androidx.compose.ui.BiasAlignment(1f,-.48f) else Alignment.CenterEnd,
+                alpha = alpha.value)
         }
     }
+}
+
+@Composable
+internal fun CoverOverride(d: Display, update: (Display) -> Unit, close: () -> Unit) {
+    val now = LocalDateTime.now()
+    val options = if (d.randomTheme) allArt else d.collection
+    val current = d.liveCover(now.monthValue,now)
+    fun choose(key: Int) {
+        update(d.forThisSlot(key,LocalDateTime.now()))
+        close()
+    }
+    AlertDialog(onDismissRequest = close,title = { Text("临时换封面") },text = {
+        Column {
+            val end = when (now.hour) { in 6..10 -> "11:00"; in 11..17 -> "18:00"; else -> "06:00" }
+            Text("到 $end 恢复原计划，轮播选图不变。",style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
+                modifier = Modifier.heightIn(max = 344.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(options.size) { index ->
+                    val art = options[index]
+                    val selected = art.image == current
+                    val shape = MaterialTheme.shapes.medium
+                    Box(Modifier.fillMaxWidth().aspectRatio(1.48f).clip(shape).background(sceneInk)
+                        .selectable(selected,role = Role.RadioButton) { choose(if (art in stageArt) -art.key else art.key) }) {
+                        key(art.image,CharacterPack.active) { Thumbnail(art.image,Modifier.matchParentSize()) }
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent,sceneInk.copy(.8f)))))
+                        Text((if (selected) "✓ " else "") + art.name,Modifier.align(Alignment.BottomStart).padding(7.dp),
+                            color = Color.White,style = MaterialTheme.typography.labelMedium,maxLines = 1)
+                    }
+                }
+            }
+        }
+    },dismissButton = {
+        if (d.temporary(now) != null) TextButton({ choose(0) }) { Text("恢复原计划") }
+    },confirmButton = { TextButton(close) { Text("取消") } })
 }

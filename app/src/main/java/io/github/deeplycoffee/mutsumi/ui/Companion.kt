@@ -39,6 +39,8 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
     BackHandler(onBack = back)
     val d = model.display
     val update = model::changeDisplay
+    var temporary by remember { mutableStateOf(false) }
+    if (temporary) CoverOverride(d,update) { temporary = false }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         SubHeader("设置","主题与陪伴",back)
         val art = currentArt(d,LocalDateTime.now().monthValue)
@@ -46,6 +48,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
             if (art != null) {
                 Box(Modifier.fillMaxWidth().aspectRatio(1.78f).clip(MaterialTheme.shapes.extraLarge).background(sceneInk)) {
                     CoverPainting(art,d.motion,Modifier.matchParentSize())
+                    ChangeCoverButton(Modifier.align(Alignment.BottomEnd)) { temporary = true }
                 }
             }
             Row(Modifier.fillMaxWidth().selectableGroup().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -55,7 +58,7 @@ internal fun Appearance(model: BookModel, back: () -> Unit) {
                         val shape = MaterialTheme.shapes.medium
                         Column(Modifier.weight(1f).background(if (selected) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.surfaceContainer,shape)
-                            .selectable(selected, role = Role.RadioButton) { update(if (name == "随机") d.copy(randomTheme = true).matchTheme(LocalDateTime.now()) else d.copy(style = name,randomTheme = false)) }.padding(vertical = 10.dp),
+                            .selectable(selected, role = Role.RadioButton) { update(d.copy(randomTheme = name == "随机",style = if (name == "随机") d.style else name).forThisSlot(0,LocalDateTime.now())) }.padding(vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(44.dp,10.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(
                                 listOf(sceneAccent,sceneInk)),MaterialTheme.shapes.large))
@@ -129,6 +132,11 @@ internal fun Chibi(pose: Pose, modifier: Modifier, beret: Boolean = LocalStyle.c
 @Composable
 internal fun HistoryCompanion(model: BookModel, scroll: LazyListState) {
     val d = model.display
+    var greeting by remember(d.stage) { mutableStateOf(false) }
+    if (d.chibi && !greeting) {
+        PeekDivider(Modifier.clickable(onClickLabel = "换个动作") { greeting = true })
+        return
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     val day = now.toLocalDate()
@@ -202,5 +210,16 @@ internal fun QuietCompanion(model: BookModel) {
         Chibi(pose,Modifier.size(60.dp).clickable(onClickLabel = "换个动作") {
             pose = quiet.filter { it != pose }.random()
         }, d.stage, describe = true)
+    }
+}
+
+@Composable
+internal fun PeekDivider(modifier: Modifier = Modifier) {
+    val stage = LocalStyle.current == "Mortis·舞台"
+    Box(modifier.fillMaxWidth().height(61.dp),contentAlignment = Alignment.BottomCenter) {
+        HorizontalDivider(Modifier.padding(horizontal = Margin),thickness = .6.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = .44f))
+        Image(painterResource(if (stage) R.drawable.mortis_peek else R.drawable.mutsumi_peek),
+            null,Modifier.width(108.dp).offset(y = 6.dp).requiredHeight(72.dp))
     }
 }

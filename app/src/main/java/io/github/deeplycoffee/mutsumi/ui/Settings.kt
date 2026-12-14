@@ -108,16 +108,15 @@ internal fun Settings(model: BookModel) {
             Cover(true,compact = true,imageId = art) {
                 Column(Modifier.padding(Margin)) {
                     Text(display.title, style = MaterialTheme.typography.titleLarge, color = Color.White)
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.size(34.dp, 2.dp).background(Amber))
-                    Spacer(Modifier.height(12.dp))
-                    Text("本机加密存储", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    CoverFlourish()
                 }
             }
         }
         Column(Modifier.padding(horizontal = Margin,vertical = 10.dp)) {
-            MenuLine("主题与陪伴", themeLabel(display.style), io.github.deeplycoffee.mutsumi.R.drawable.ic_style) { appearance = true }
+            MenuLine("主题与陪伴", if (display.randomTheme) "随机" else themeLabel(display.style), io.github.deeplycoffee.mutsumi.R.drawable.ic_style) { appearance = true }
+            HorizontalDivider(thickness = .5.dp)
             WeatherEntry(display,update)
+            HorizontalDivider(thickness = .5.dp)
             Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
             SettingsTitle("记账与核对")
             MenuLine("自动记账", "权限与来源",
@@ -140,6 +139,7 @@ internal fun Settings(model: BookModel) {
                 io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) { picking = true }
             MenuLine("发薪日与账期", "每月 ${model.calendar.payday} 日", io.github.deeplycoffee.mutsumi.R.drawable.ic_payday) { payday = true }
             SettingsTitle("隐私与安全")
+            Text("本机加密存储",style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
             Option("应用锁", "使用手机锁屏密码验证；离开应用后自动锁定", model.appLockEnabled) { enabled ->
                 if (!enabled) {
                     model.changeAppLock(false)

@@ -117,7 +117,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
         LazyColumn(Modifier.fillMaxSize().nestedScroll(pull), state = list, contentPadding = PaddingValues(bottom = Section)) {
             if (filter == null) {
                 item {
-                    MonthCover(month, current, data?.totals, display, calendar.span(month).takeIf { calendar.payday != 1 }?.label(),
+                    MonthCover(model, month, current, data?.totals, display, calendar.span(month).takeIf { calendar.payday != 1 }?.label(),
                         bookName = if (display.privateMode) "账本" else model.bookName,
                         currency = model.selection.currency, choose = { if (!display.privateMode) picking = true },
                         change = { selected = it.toString() },
@@ -151,8 +151,8 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                         HomeLimits(model, month, data.totals) { due -> if (due) bills = true else planning = true }
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("最近流水", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            if (model.selection.personalCny && pending > 0) TextButton(onClick = { reviewing = true }) { Text("待确认 $pending 项") }
+                            Text("最近流水", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.titleMedium)
+                            if (model.selection.personalCny && pending > 0) TextButton(onClick = { reviewing = true }, colors = ButtonDefaults.textButtonColors(containerColor = Amber.copy(.18f))) { Text("待确认 $pending 项") }
                             TextButton(onClick = { detail = Detail.All }) { Text("全部  ›") }
                         }
                     }
@@ -183,9 +183,8 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
         (totals.fraction ?: 0f) >= .8f -> Amber
         else -> colors.primary
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Margin,vertical = 12.dp)
-        .background(colors.surfaceContainer, MaterialTheme.shapes.large)
-        .clickable(onClickLabel = "调整预算",onClick = edit).padding(horizontal = 16.dp,vertical = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Margin)
+        .clickable(onClickLabel = "调整预算",onClick = edit).padding(vertical = 13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(when {
                 remaining == null -> "本月预算"
@@ -201,7 +200,7 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
             return@Column
         }
         val amount = funds(remaining,hidden)
-        Text(amount,Modifier.padding(top = 6.dp),color = if (over) colors.error else colors.onSurface,
+        Text(amount,Modifier.padding(top = 6.dp),color = if (over) colors.error else colors.primary,
             style = AmountStyle.copy(fontSize = if (amount.length > 11) 21.sp else 28.sp))
         Spacer(Modifier.height(9.dp))
         Box(Modifier.fillMaxWidth().height(7.dp).background(colors.outlineVariant.copy(alpha = .35f),CircleShape)) {

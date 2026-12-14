@@ -55,7 +55,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
                 filter = it; limit = 30
             } else TextButton({ clear = true }) { Text("清空已处理记录") }
             if (pending && filter in listOf(0, 2)) InstantDeck(model, front, Modifier.padding(vertical = 8.dp), compare = true)
-            if (model.display.company >= 2 && pending && rows.isNotEmpty() && !hidden &&
+            if (filter != 1 && model.display.company >= 2 && pending && rows.isNotEmpty() && !hidden &&
                 (front == null || model.display.company == 3)) key(filter) {
                 CompanionLine(model.display, Scene.REVIEW)
             }
@@ -65,8 +65,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
                 Column(Modifier.fillMaxWidth().padding(top = 56.dp),horizontalAlignment = Alignment.CenterHorizontally) {
                     if (filter == 0 && pending && !hidden) CompanionLine(model.display, Scene.DONE)
                     else if (model.display.company > 0 && model.display.chibi) {
-                        Chibi(if (filter == 0 && pending) Pose.PAUSE else Pose.CHECK,
-                            Modifier.size(108.dp,60.dp))
+                        PeekDivider()
                     }
                     Text(if (filter != 0) "没有符合条件的提醒" else if (pending) "已全部核对" else "暂无识别记录",
                         Modifier.padding(top = 12.dp),style = MaterialTheme.typography.titleMedium)
@@ -86,7 +85,7 @@ internal fun InboxPage(model: BookModel, initialPending: Boolean, parent: String
                 Comparison(model, row, matches, { selected = row }) { message = it }
             } else Surface(Modifier.fillMaxWidth().padding(vertical = 5.dp)
                 .clickable(enabled = !hidden && row.state == "待确认",onClickLabel = "核对") { selected = row }, shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val icon = when (row.source) {
