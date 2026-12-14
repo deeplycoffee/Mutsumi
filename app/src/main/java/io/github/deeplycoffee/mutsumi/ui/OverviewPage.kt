@@ -3,6 +3,7 @@ package io.github.deeplycoffee.mutsumi.ui
 import androidx.compose.foundation.*
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -99,14 +100,15 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
         val report by query.collectAsState(initial = null)
         val data = report.takeUnless { failed }
         val list = if (filter == null) scroll else rememberLazyListState()
+        val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
         val more = (data?.latest?.size ?: 0) > count
-        val pull = remember(count, more) {
+        val pull = remember(count,more,threshold) {
             object : NestedScrollConnection {
                 var distance = 0f
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                     if (filter == null && more && source == NestedScrollSource.UserInput) {
                         distance = if (available.y < 0) distance - available.y else 0f
-                        if (distance > 60f) { distance = 0f; count += 5 }
+                        if (distance > threshold) { distance = 0f; count += 5 }
                     }
                     return Offset.Zero
                 }
@@ -128,7 +130,13 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                         IconButton(onClick = { detail = null }) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回总览")
                         }
-                        Text("$month  ${filter.title}", style = MaterialTheme.typography.titleLarge)
+                        Column(Modifier.clearAndSetSemantics {
+                            heading()
+                            contentDescription = "$month  ${filter.title}"
+                        }) {
+                            Text(filter.title,style = MaterialTheme.typography.titleLarge)
+                            Text("$month",style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }
@@ -168,33 +176,46 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
 internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean, edit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val remaining = totals.remaining
-    val amount = remaining?.let { funds(it, hidden) } ?: "未设置"
+    val limit = totals.limit
     val over = remaining != null && remaining < 0
     val tint = when {
         over -> colors.error
         (totals.fraction ?: 0f) >= .8f -> Amber
         else -> colors.primary
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Margin, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Margin,vertical = 12.dp)
+        .background(colors.surfaceContainer, MaterialTheme.shapes.large)
+        .clickable(onClickLabel = "调整预算",onClick = edit).padding(horizontal = 16.dp,vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(when {
                 remaining == null -> "本月预算"
                 summed -> "分类合计 · 剩余"
-                over -> "预算剩余 · 已超支"
                 else -> "预算剩余"
-            }, Modifier.weight(1f))
-            TextButton(onClick = edit) { Text(if (remaining == null) "设置预算" else "调整预算") }
+            },Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+            Text(if (remaining == null) "设置预算  ›" else "调整预算  ›",
+                color = colors.primary, style = MaterialTheme.typography.labelLarge)
         }
-        Text(amount, color = tint, style = AmountStyle.copy(fontSize = if (amount.length > 11) 23.sp else 29.sp))
-        val limit = totals.limit
-        if (limit != null) {
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(7.dp).background(colors.primaryContainer, CircleShape)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(if (limit == 0L) 0f else 1f - (totals.fraction ?: 0f)).background(tint, CircleShape))
+        if (remaining == null || limit == null) {
+            Text("按自己的计划设置额度，与收入分开计算",Modifier.padding(top = 5.dp),
+                style = MaterialTheme.typography.bodyMedium,color = colors.onSurfaceVariant)
+            return@Column
+        }
+        val amount = funds(remaining,hidden)
+        Text(amount,Modifier.padding(top = 6.dp),color = if (over) colors.error else colors.onSurface,
+            style = AmountStyle.copy(fontSize = if (amount.length > 11) 21.sp else 28.sp))
+        Spacer(Modifier.height(9.dp))
+        Box(Modifier.fillMaxWidth().height(7.dp).background(colors.outlineVariant.copy(alpha = .35f),CircleShape)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(if (limit == 0L) 0f else 1f - (totals.fraction ?: 0f)).background(tint,CircleShape))
+        }
+        if (!hidden) {
+            val used = when {
+                over -> "已超预算"
+                limit == 0L -> "零额度"
+                remaining > limit -> "退款后有结余"
+                else -> "已用 ${totals.usedPercent}%"
             }
-            Spacer(Modifier.height(6.dp))
-            if (!hidden) Text(if (limit == 0L) "零额度 · 预算 ${funds(0,false)}" else "已用 ${totals.usedPercent}%    ·    总额 ${funds(limit, false)}",
-                style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            Text("$used    ·    总额 ${funds(limit,false)}",Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
         }
     }
 }

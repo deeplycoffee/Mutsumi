@@ -118,7 +118,10 @@ internal fun CopyPlans(model: BookModel, day: LocalDate, plans: List<Plan>, savi
     AlertDialog(onDismissRequest = close,title = { Text("复制至 $key") },text = {
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("仅替换以下月度和每日上限。保留其他限制、周计划及调休。")
-            if (changes.isEmpty()) Text("上月没有可复制的限制")
+            if (changes.isEmpty()) {
+                Text("上月没有可复制的限制")
+                QuietCompanion(model)
+            }
             changes.forEach { next ->
                 val old = plans.find { it.category == next.category && it.anchor == next.anchor && it.cycle == next.cycle }
                 Text(model.categoryName(next.category) + " · " + cycles[next.cycle] + "\n" +

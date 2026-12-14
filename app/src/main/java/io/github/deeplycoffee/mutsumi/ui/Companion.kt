@@ -195,10 +195,11 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
 internal fun QuietCompanion(model: BookModel) {
     val d = model.display
     if (d.company != 3 || !d.chibi) return
-    var pose by remember(d.stage) { mutableStateOf(Pose.entries.random()) }
+    val quiet = remember { Pose.entries.filter { it != Pose.CHEER } }
+    var pose by remember(d.stage) { mutableStateOf(quiet.random()) }
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp),contentAlignment = Alignment.Center) {
         Chibi(pose,Modifier.size(60.dp).clickable(onClickLabel = "换个动作") {
-            pose = Pose.entries.filter { it != pose }.random()
+            pose = quiet.filter { it != pose }.random()
         }, d.stage, describe = true)
     }
 }

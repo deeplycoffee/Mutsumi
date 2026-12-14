@@ -60,10 +60,17 @@ private fun slot(now: LocalDateTime): Long {
 }
 
 private val allArt = dailyArt + stageArt
-private fun draw(now: LocalDateTime): Painting {
+// A complete deck per cycle. Keep the last draw fixed so boundaries never repeat.
+private fun draw(now: LocalDateTime, images: List<Painting> = allArt): Painting {
     val n = slot(now)
-    val deck = allArt.shuffled(kotlin.random.Random(Math.floorDiv(n,12L)))
-    return deck[Math.floorMod(n,12L).toInt()]
+    val size = images.size.toLong()
+    val index = Math.floorMod(n,size).toInt()
+    if (size <= 2) return images[index]
+    val cycle = Math.floorDiv(n,size)
+    val deck = images.shuffled(kotlin.random.Random(cycle))
+    if (index < 2 && deck.first() == images.shuffled(kotlin.random.Random(cycle - 1)).last())
+        return deck[1-index]
+    return deck[index]
 }
 
 internal fun Display.matchTheme(now: LocalDateTime): Display {
@@ -88,6 +95,7 @@ internal fun FollowCover(model: io.github.deeplycoffee.mutsumi.BookModel) {
     }
 }
 
+// Album prints retain their seasonal assignments, separate from the live cover.
 private val seasons = listOf(4,4,0,5,5,1,3,3,2,2,1,4)
 internal fun Display.artId(month: Int, now: LocalDateTime): Int? {
     if (!artwork || company == 0 || folded) return null
@@ -109,6 +117,11 @@ internal fun Display.artId(month: Int, now: LocalDateTime): Int? {
     return images[index].image
 }
 
+internal fun Display.liveCover(month: Int, now: LocalDateTime): Int? =
+    if (artwork && company > 0 && !folded && !randomTheme && choice == 0 && month == now.monthValue)
+        draw(now,pool).image
+    else artId(month,now)
+
 @Composable
 internal fun currentArt(display: Display, month: Int): Int? {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -122,7 +135,7 @@ internal fun currentArt(display: Display, month: Int): Int? {
             } while (true)
         }
     }
-    return display.artId(month,now)
+    return display.liveCover(month,now)
 }
 
 @Composable
@@ -138,7 +151,7 @@ internal fun CoverPicker(d: Display, update: (Display) -> Unit) {
         Text("封面",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
         FilterChip(!d.folded && !rotating,{
             val now = LocalDateTime.now()
-            val current = d.artId(now.monthValue,now)
+            val current = d.liveCover(now.monthValue,now)
             select(d.collection.find { it.image == current }?.key ?: included.first().key)
         },label = { Text("固定") })
         Spacer(Modifier.width(6.dp))
@@ -150,7 +163,7 @@ internal fun CoverPicker(d: Display, update: (Display) -> Unit) {
         },label = { Text("折叠") })
     }
     if (rotating) {
-        val hint = if (included.size == 1) "再选一幅即可轮播" else "已选 ${included.size} 幅    ·    分时轮播"
+        val hint = if (included.size == 1) "再选一幅即可轮播" else "已选 ${included.size} 幅    ·    早午晚随机"
         Text(hint,style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
     }
     Column(Modifier.padding(vertical = 8.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {

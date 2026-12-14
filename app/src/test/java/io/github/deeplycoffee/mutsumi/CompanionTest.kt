@@ -83,6 +83,37 @@ class CompanionTest {
         assertEquals(300L to 200L,snapshot.todayFor(food,day))
     }
 
+    @Test fun liveSelectionChangesAtEachBoundaryIncludingAcrossDecks() {
+        val start = morning.withHour(6)
+        for (size in 1..6) {
+            val d = display.copy(style = "Mortis·舞台", stageRotation = (1..size).map { it.toString() }.toSet())
+            val draws = (0L..13L).flatMap { n ->
+                listOf(6,11,18).map { h ->
+                    val time = start.plusDays(n).withHour(h)
+                    val art = d.liveCover(12,time)
+                    assertEquals(art,d.liveCover(12,time.plusHours(4)))
+                    if (size > 1) assertNotEquals(art,d.liveCover(12,time.minusMinutes(1)))
+                    art
+                }
+            }
+            assertEquals((1..size).map { d.copy(stageCover = it).liveCover(12,start) }.toSet(),draws.toSet())
+        }
+    }
+
+    @Test fun dailyPaceUsesOpeningBalanceAndOnlyInPeriodExpenses() {
+        val day = morning.toLocalDate()
+        val item = Allowance(Cycle.MONTH,"food",Span(day.minusDays(8),day.plusDays(1)),1200,500)
+        val data = Snapshot(emptyList(), emptyList(), emptyList(),spend = listOf(
+            Spend(day.minusDays(9),"food",900),Spend(day.minusDays(8),"food",200),
+            Spend(day,"food",300),Spend(day,"ride",100),Spend(day.plusDays(1),"food",50)))
+        val history = data.pace(item,day)
+        assertEquals(7,history.size)
+        assertEquals(DailyPace(day,300,200,350),history.last())
+        assertEquals(0L,data.pace(item.copy(cap = 0),day).last().available)
+        assertTrue(data.pace(item,day.minusDays(9)).isEmpty())
+        assertEquals(650L,data.pace(item,day.plusDays(3)).last().available)
+    }
+
     @Test fun privacyWinsOverWeatherBalanceAndSave() {
         val hidden = display.copy(privateMode = true)
         assertEquals("早。今天也慢慢来。",greeting(hidden,morning,-1,-1,true))

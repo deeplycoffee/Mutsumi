@@ -37,6 +37,7 @@ internal fun PaydayDialog(model: BookModel, close: () -> Unit) {
                 }
             }
             val current = calendar.monthOf(LocalDate.now())
+            QuietCompanion(model)
             Text("本期  " + calendar.span(current).label(), color = colors.primary)
             Text("下期  " + calendar.span(current.plusMonths(1)).label())
             if (day > 28) Text("当月没有这一天时，从月末开始。")

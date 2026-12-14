@@ -90,6 +90,7 @@ internal fun BillImport(model: BookModel, shared: android.net.Uri? = null) {
                         fields = mapping + (key to (it?.toInt() ?: -1))
                     }
                 }
+                item { QuietCompanion(model) }
                 item {
                     Text(status)
                     Button({ prepare { preview = model.previewFile(input, mapping) } },
@@ -238,6 +239,7 @@ private fun BatchList(model: BookModel, close: () -> Unit) {
                     TextButton({ selected = batch }) { Text("撤销批次") }
                 }
             }
+            item { QuietCompanion(model) }
         }
     }
     selected?.let { batch ->

@@ -41,6 +41,7 @@ internal fun BookPicker(model: BookModel, close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (creating) {
+                    QuietCompanion(model)
                     OutlinedTextField(name, { name = it.take(16) }, singleLine = true, label = { Text("账本名称") }, isError = duplicate)
                     if (duplicate) Text("已有同名账本，含已归档", color = colors.error)
                 } else {

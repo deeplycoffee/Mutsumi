@@ -8,6 +8,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.sp
 import io.github.deeplycoffee.mutsumi.BookModel
 import io.github.deeplycoffee.mutsumi.data.*
@@ -35,20 +37,21 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, totals: MonthlyTotal
         val day = LocalDate.now()
         val limits = remember(data,day) { data.budgets(day.takeIf { it in span } ?: span.start) }
         val combined = if (d.sumCategories) limits.combined(totals.expense) else null
-        if (d.company == 3 && day in span && !hidden) {
-            CompanionLine(d, Scene.HOME, remaining = (combined ?: totals).remaining)
-        }
-        if (hidden) QuietCompanion(model)
         BudgetMeter(combined ?: totals, hidden, combined != null) { open(false) }
         Column(Modifier.padding(horizontal = Margin)) {
             CategoryMeters(model,data,limits.filter { it.cycle == Cycle.MONTH },hidden)
+        }
+        if (d.company == 3) {
+            if (hidden || day !in span) QuietCompanion(model)
+            else CompanionLine(d, Scene.HOME, remaining = (combined ?: totals).remaining)
         }
         if (hidden || day !in span) return@WithInsights
         val items = data.bills
         val guide = remember(data,items,day) { data.guide(day,items) }
         val due = items.count { it.date <= day }
         val colors = MaterialTheme.colorScheme
-        val hint = guide.warning.takeIf { model.budgetHints && (combined == null || it?.category?.isNotEmpty() == true) }
+        val hint = guide.warning?.takeIf { model.budgetHints && (combined == null || it.category.isNotEmpty()) &&
+            (it.category.isBlank() || it.cycle != Cycle.MONTH) }
         if (due > 0 || guide.daily != null || (combined == null && guide.average != null) || hint != null) {
             Column(Modifier.padding(horizontal = Margin).fillMaxWidth()
                 .background(colors.surfaceContainer,MaterialTheme.shapes.large).clickable { open(due > 0) }.padding(14.dp),
@@ -132,7 +135,7 @@ internal fun BudgetPage(model: BookModel, initial: YearMonth, parent: String, cl
                 Option("首页使用分类合计","只加各月度分类额度，扣除全部净支出。未设分类时沿用总预算，与收入无关。",display.sumCategories) {
                     model.changeDisplay(display.copy(sumCategories = it))
                 }
-                Option("分类日均可用","按含今天的剩余天数平分各分类余额",display.dailyCategories) {
+                Option("分类日均可用","显示今日可用，点分类查看最近七天的日均变化",display.dailyCategories) {
                     model.changeDisplay(display.copy(dailyCategories = it))
                 }
                 if (error) Text("保存失败，请检查分类状态后重试",color = MaterialTheme.colorScheme.error)
@@ -338,33 +341,82 @@ internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allow
     val colors = MaterialTheme.colorScheme
     val day = LocalDate.now()
     var expanded by remember(rows) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).background(colors.surfaceContainer,MaterialTheme.shapes.large)
-        .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("分类预算 · 剩余",style = MaterialTheme.typography.titleMedium)
+    var focused by remember(rows,hidden) { mutableStateOf<Allowance?>(null) }
+    val daily = model.display.dailyCategories && !hidden
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).background(colors.surfaceContainer,MaterialTheme.shapes.large)
+        .padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("分类余量",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+            if (daily && rows.any { it.span.days > 1 && day >= it.span.start })
+                Text("点分类看趋势",style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
+        }
         rows.take(if (expanded) rows.size else 3).forEach { item ->
             val tint = when {
                 item.left <= 0 -> colors.error
                 item.pressure >= .8 -> Amber
                 else -> colors.primary
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(model.categoryName(item.category) + " · " + cycles[item.cycle],Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium)
-                if (!hidden) Text(balance(item.left),style = MaterialTheme.typography.labelLarge)
+            val points = remember(data,item,day,daily) {
+                if (daily && item.span.days > 1) data.pace(item,day) else emptyList()
             }
-            LinearProgressIndicator(progress = { if (item.left <= 0) 0f else 1f - item.fraction }, modifier = Modifier.fillMaxWidth(),
-                color = tint, trackColor = colors.outlineVariant.copy(alpha = .35f))
-            if (!hidden && day in item.span && model.display.dailyCategories) {
-                val (spent,average) = data.todayFor(item,day)
-                val scale = maxOf(average,spent,1L).toFloat()
-                Text("今日已用 ${funds(spent,false)}  ·  日均可用 ${funds(average,false)}",
-                    style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
-                Row(Modifier.fillMaxWidth().height(4.dp),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.weight(1f)) { Box(Modifier.fillMaxHeight().fillMaxWidth(spent.coerceAtLeast(0) / scale).background(colors.secondary,CircleShape)) }
-                    Box(Modifier.weight(1f)) { Box(Modifier.fillMaxHeight().fillMaxWidth(average / scale).background(tint,CircleShape)) }
+            val selected = focused == item
+            val name = model.categoryName(item.category)
+            Column(Modifier.fillMaxWidth().clickable(enabled = points.isNotEmpty(),
+                onClickLabel = if (selected) "收起趋势" else "查看日均趋势") {
+                focused = if (selected) null else item
+            }.heightIn(min = 48.dp).padding(vertical = 9.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (item.cycle == Cycle.MONTH) name else "$name · ${cycles[item.cycle]}",
+                        Modifier.weight(1f),style = MaterialTheme.typography.bodyMedium)
+                    if (!hidden) Text(balance(item.left),style = MaterialTheme.typography.labelLarge,
+                        color = if (item.left < 0) colors.error else colors.onSurface)
+                }
+                LinearProgressIndicator(progress = { if (item.left <= 0) 0f else 1f - item.fraction },
+                    modifier = Modifier.fillMaxWidth(), color = tint, trackColor = colors.outlineVariant.copy(alpha = .35f),drawStopIndicator = {})
+                points.lastOrNull()?.takeIf { it.date == day }?.let { today ->
+                    DayFigures(today,"今日")
                 }
             }
+            if (selected && points.isNotEmpty()) key(item) { PaceChart(points) }
         }
         if (rows.size > 3) TextButton({ expanded = !expanded }) { Text(if (expanded) "收起" else "查看全部 ${rows.size} 项") }
     }
+}
+
+@Composable
+private fun PaceChart(points: List<DailyPace>) {
+    val colors = MaterialTheme.colorScheme
+    var focus by remember(points) { mutableStateOf(points.last()) }
+    val peak = points.maxOf { it.average }.coerceAtLeast(1)
+    Column(Modifier.fillMaxWidth().background(colors.surface,MaterialTheme.shapes.medium).padding(10.dp)) {
+        Text("${focus.date.monthValue}月${focus.date.dayOfMonth}日 · 日均可用 ${funds(focus.average,false)}",
+            style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.Bottom) {
+            points.forEach { point ->
+                val active = focus == point
+                val label = "${point.date.monthValue}月${point.date.dayOfMonth}日，日均可用 ${funds(point.average,false)}"
+                Column(Modifier.weight(1f).clickable { focus = point }.semantics {
+                    contentDescription = label
+                    selected = active
+                }.padding(top = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.height(44.dp),contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.width(12.dp).height((2 + 42 * (point.average.toFloat()/peak)).dp)
+                            .background(if (active) colors.primary else colors.primary.copy(alpha = .3f),CircleShape))
+                    }
+                    Text(point.date.dayOfMonth.toString(),style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        DayFigures(focus,"当日")
+    }
+}
+
+@Composable
+private fun DayFigures(point: DailyPace, prefix: String) {
+    val spent = funds(point.spent,false)
+    val left = funds(point.available,false)
+    val separator = if (LocalDensity.current.fontScale > 1.2f || spent.length + left.length > 15) "\n" else "  ·  "
+    Text("${prefix}净支出 $spent${separator}还可用 $left",
+        style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

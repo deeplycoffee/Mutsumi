@@ -85,7 +85,10 @@ class M12BackupTest {
         try {
             LedgerWriter(db).save(request)
             LedgerWriter(db).save(Request("partial",Kind.REFUND,Money.parse("8"),originalId = request.id))
-            prefs.edit().putInt("payday",15).putString("style","雨音").commit()
+            prefs.edit().putInt("payday",15).putString("style","雨音")
+                .putBoolean("dailyCategories",true).putBoolean("sumCategories",true)
+                .putBoolean("maskHome",true).putBoolean("randomTheme",true)
+                .putStringSet("dailyRotation",setOf("1","8")).putStringSet("stageRotation",setOf("2","6")).commit()
             DatabaseArchive.write(base,db,password.copyOf(),encrypted)
         } finally { db.close() }
         base.deleteDatabase("book.db")
@@ -103,6 +106,10 @@ class M12BackupTest {
                 assertFalse(LedgerWriter(restored).save(request))
                 assertEquals(15,prefs.getInt("payday",1))
                 assertEquals("雨音",prefs.getString("style",null))
+                for (keyName in listOf("dailyCategories","sumCategories","maskHome","randomTheme"))
+                    assertTrue(prefs.getBoolean(keyName,false))
+                assertEquals(setOf("1","8"),prefs.getStringSet("dailyRotation",null))
+                assertEquals(setOf("2","6"),prefs.getStringSet("stageRotation",null))
             } finally { restored.close() }
         } finally {
             base.deleteDatabase("book.db")

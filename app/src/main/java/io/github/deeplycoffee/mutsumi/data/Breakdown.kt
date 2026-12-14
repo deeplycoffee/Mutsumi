@@ -79,3 +79,25 @@ fun Snapshot.todayFor(limit: Allowance, day: LocalDate): Pair<Long,Long> {
     val spent = spend.usage(Span(day), limit.category)
     return spent to limit.left.coerceAtLeast(0).div(Span(day,limit.span.end).days)
 }
+
+internal data class DailyPace(val date: LocalDate, val spent: Long, val available: Long, val average: Long)
+
+// Reconstruct each day's opening allowance, then deduct that day's net expense once.
+internal fun Snapshot.pace(limit: Allowance, through: LocalDate): List<DailyPace> {
+    val end = minOf(through,limit.span.end)
+    if (end < limit.span.start) return emptyList()
+    val first = maxOf(limit.span.start,end.minusDays(6))
+    val amounts = spend.filter { it.category == limit.category && it.day in limit.span && it.day <= end }
+        .groupBy { it.day }.mapValues { (_,items) -> items.sumOf { it.minor.toBigInteger() } }
+    var balance = limit.cap.toBigInteger() - amounts.filterKeys { it < first }.values.sumOf { it }
+    fun money(n: java.math.BigInteger) = n.coerceIn(Long.MIN_VALUE.toBigInteger(),Long.MAX_VALUE.toBigInteger()).toLong()
+    return List(Span(first,end).days) { i ->
+        val date = first.plusDays(i.toLong())
+        val spent = amounts[date] ?: java.math.BigInteger.ZERO
+        val days = Span(date,limit.span.end).days.toBigInteger()
+        val target = balance.max(java.math.BigInteger.ZERO) / days
+        balance -= spent
+        val left = balance.max(java.math.BigInteger.ZERO)
+        DailyPace(date,money(spent),money((target - spent).coerceIn(java.math.BigInteger.ZERO,left)),money(left / days))
+    }
+}

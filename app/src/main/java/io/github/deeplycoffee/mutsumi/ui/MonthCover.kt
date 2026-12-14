@@ -34,7 +34,7 @@ internal fun MonthCover(
         if (target.year in 1..9998) change(target)
     }
     val shade = LocalDensity.current.fontScale > 1.25f || expense.length > 9
-    val art = currentArt(display,month.monthValue)
+    val art = currentArt(display,if (month == current) java.time.LocalDate.now().monthValue else month.monthValue)
     Cover(art != null, imageId = art ?: R.drawable.rain, motion = display.motion) {
         if (shade && art != null) {
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
@@ -65,12 +65,12 @@ internal fun MonthCover(
                         if (hidden) "显示汇总金额" else "隐藏汇总金额", modifier = Modifier.size(20.dp), tint = Color.White)
                 }
             }
-            if (art != null && roomy()) Spacer(Modifier.height(28.dp))
+            if (art != null) Spacer(Modifier.height(if (roomy()) 30.dp else 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val date = if (month.year == current.year) "${month.monthValue}月" else "${month.year}年${month.monthValue}月"
-                Text(if (display.folded) date else "$date · 净支出", color = Color.White,
+                Text(date, color = Color.White,
                     modifier = Modifier.semantics { contentDescription = "${month.year} 年 ${month.monthValue} 月" },
-                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp))
+                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 1.sp))
                 IconButton(onClick = { shift(-1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) {
                     Text("‹", color = Color.White, fontSize = 23.sp)
                 }
@@ -84,14 +84,17 @@ internal fun MonthCover(
                 return@Cover
             }
             if (range != null) Text(range, Modifier.padding(bottom = 6.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(18.dp,2.dp).background(Amber))
+                Text("净支出",Modifier.padding(start = 8.dp).clearAndSetSemantics { },color = Color.White.copy(alpha = .88f),
+                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp))
+            }
             Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }
                 .semantics { contentDescription = "净支出" }.heightIn(min = 48.dp)) {
                 Text(expense, color = Color.White, style = AmountStyle.copy(
                     fontSize = if (expense.length > 10) 22.sp else if (roomy()) 38.sp else 32.sp))
             }
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.size(32.dp, 2.dp).background(Amber))
-            Spacer(Modifier.height(18.dp))
         }
     }
 }

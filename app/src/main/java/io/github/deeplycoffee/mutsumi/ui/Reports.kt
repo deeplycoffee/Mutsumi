@@ -229,6 +229,7 @@ internal fun Statement(model: BookModel, title: String, rows: List<Line>, close:
                     items(rows, key = { it.entry.id }) {
                         TransactionRow(it.entry, false, true, model.choices, true)
                     }
+                    item { QuietCompanion(model) }
                 }
             }
         }
