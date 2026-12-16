@@ -7,6 +7,22 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.*
 
 class FormatsTest {
+    @Test fun appNoticesRequireSourceTitleAndExactAmount() {
+        val trade = "你有一笔19.90元的支出，点击领取10个支付宝积分。"
+        val bank = "您账户0000于12月16日08:48在支付宝快捷支付\n19.90元"
+        fun read(source: Source, title: String, body: String) =
+            PaymentParser.parse(source, "test", 1000, title, body)
+        assertEquals(1990L,read(Source.Alipay,"交易提醒",trade)!!.minor)
+        assertEquals(1990L,read(Source.Bank,"招商银行",bank)!!.minor)
+        assertNull(read(Source.Bank,"招商银行",bank)!!.merchant)
+        assertNull(read(Source.Bank,"交易提醒",trade))
+        assertNull(read(Source.Alipay,"联系人",trade))
+        assertNull(read(Source.Alipay,"交易提醒","点击领取10个支付宝积分。"))
+        assertNull(read(Source.Alipay,"交易提醒",trade.replace("19.90","0.00")))
+        assertNull(read(Source.Bank,"招商银行",bank + "失败"))
+        assertNull(read(Source.Bank,"招商银行",bank.replace("08:48","29:66")))
+    }
+
     @Test fun paidSummaryNeverMultipliesOrAcceptsChat() {
         fun parse(body: String) = PaymentParser.parse(Source.WeChat, "k", 2, "微信支付", body)
         assertEquals(2800L, parse("已支付¥28.00")!!.minor)

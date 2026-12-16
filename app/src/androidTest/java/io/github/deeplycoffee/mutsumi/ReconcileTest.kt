@@ -303,6 +303,25 @@ class ReconcileTest {
         assertEquals(2, inbox().count().first())
     }
 
+    @Test fun bankAppAndAlipayPairInEitherOrderWithoutDoubleCharging() = scenario {
+        for ((index,value) in listOf("19.90","3.20").withIndex()) {
+            val time = start + index * 900000L
+            val ali = PaymentParser.parse(Source.Alipay,"a",time,"交易提醒",
+                "你有一笔${value}元的支出，点击领取10个支付宝积分。")!!
+            val bank = PaymentParser.parse(Source.Bank,"b",time + 3000,"招商银行",
+                "您账户0000于1月31日18:32在支付宝快捷支付${value}元")!!
+            val first = receive(if (index == 0) ali else bank)!!
+            val second = receive(if (index == 0) bank else ali)!!
+            assertNull(receive(ali))
+            assertNull(receive(bank))
+            assertEquals(second,inbox().related(first.id).first().single())
+            assertNull(quickPost(first,"food"))
+            assertTrue(resolve(first,Money.parse(value),"bank","food",false,paired = second))
+            assertEquals(0,inbox().count().first())
+        }
+        assertEquals(2310L,entries().netExpense("CNY"))
+    }
+
     @Test fun twoAmountOnlyAlertsNeedExplicitPairing() = scenario {
         val wx = receive(event("已支付¥28.00"))!!
         val sms = receive(PaymentParser.create(Source.Sms, "bank", start+120000, 2800, null))!!

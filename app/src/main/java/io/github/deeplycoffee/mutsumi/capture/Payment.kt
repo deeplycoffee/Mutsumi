@@ -33,7 +33,23 @@ object PaymentParser {
     private val debit = Regex("""(?:向([^，。\n]{1,32})付款成功|支付成功|消费成功|支出)[：: ]*(?:人民币|¥|￥)?([0-9]{1,12}(?:\.[0-9]{1,2})?|\*{2,8})元(?:[， ]商户[：:]([^，。\n]{1,32}))?(?:[， ](?:交易号|订单号)[：:]([a-zA-Z0-9_-]{4,64}))?[。]?""")
     private val credit = Regex("""退款到账[：: ]*(?:人民币|¥|￥)?([0-9]{1,12}(?:\.[0-9]{1,2})?|\*{2,8})元(?:[， ]商户[：:]([^，。\n]{1,32}))?(?:[， ]退款号[：:]([a-zA-Z0-9_-]{4,64}))?[。]?""")
 
+    private val alipayNotice = Regex("""你有一笔([0-9]{1,12}(?:\.[0-9]{1,2})?)元的支出(?:[，,]点击领取\d{1,6}个支付宝积分)?。?""")
+    private val cmbNotice = Regex("""您账户\d{4}于(?:0?[1-9]|1[0-2])月(?:0?[1-9]|[12]\d|3[01])日(?:[01]?\d|2[0-3]):[0-5]\d在支付宝快捷支付([0-9]{1,12}(?:\.[0-9]{1,2})?)元。?""")
+
+    fun tradeNotice(source: Source, key: String, time: Long, title: String, body: String): Payment? {
+        if (time <= 0 || body.length > 120) return null
+        val pattern = when {
+            source == Source.Alipay && title.trim() == "交易提醒" -> alipayNotice
+            source == Source.Bank && title.trim() == source.title -> cmbNotice
+            else -> return null
+        }
+        val value = pattern.matchEntire(body.filterNot { it.isWhitespace() })?.groupValues?.get(1) ?: return null
+        val minor = runCatching { Money.parse(value).minor }.getOrNull()?.takeIf { it > 0 } ?: return null
+        return create(source, "$key/$minor", time, minor, null)
+    }
+
     fun parse(source: Source, key: String, time: Long, title: String, body: String): Payment? {
+        tradeNotice(source,key,time,title,body)?.let { return it }
         if (time <= 0 || body.length > 200 || title != source.title ||
             listOf("验证码", "优惠", "失败", "取消", "待支付", "处理中").any(body::contains)) return null
         if (source == Source.WeChat && !body.startsWith("支付成功"))

@@ -28,8 +28,8 @@ internal fun Cover(artwork: Boolean, compact: Boolean = false,
                    imageId: Int = R.drawable.rain, motion: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val height = with(LocalDensity.current) {
-        val cap = maxOf(150.dp, window.width.toDp() * .615f)
-        (window.height.toDp() * .346f).coerceIn(150.dp, cap)
+        val cap = maxOf(150.dp, window.width.toDp() * .555f)
+        (window.height.toDp() * .306f).coerceIn(150.dp, cap)
     }
     val minHeight = when {
         !artwork -> 0.dp

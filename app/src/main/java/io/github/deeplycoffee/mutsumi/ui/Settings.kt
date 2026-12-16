@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import io.github.deeplycoffee.mutsumi.BookModel
+import io.github.deeplycoffee.mutsumi.BookModel.HomeSection
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -117,6 +118,22 @@ internal fun Settings(model: BookModel) {
             MenuLine("主题与陪伴", if (display.randomTheme) "随机" else themeLabel(display.style), io.github.deeplycoffee.mutsumi.R.drawable.ic_style) { appearance = true }
             HorizontalDivider(thickness = .5.dp)
             WeatherEntry(display,update)
+            HorizontalDivider()
+            var layout by remember { mutableStateOf(false) }
+            MenuLine("首页布局","自定义",io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers) { layout = true }
+            if (layout) AlertDialog(onDismissRequest = { layout = false },title = { Text("首页布局") }, text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("仅影响总览。天气需要先在天气陪伴选择城市或手动设置。",style = MaterialTheme.typography.bodyMedium)
+                    HomeSection.entries.forEach { section ->
+                        Row(Modifier.fillMaxWidth().toggleable(value = model.shows(section),role = Role.Switch,
+                            onValueChange = { model.show(section,it) }).heightIn(min = 52.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(section.label,Modifier.weight(1f))
+                            Switch(model.shows(section),null)
+                        }
+                    }
+                }
+            },confirmButton = { TextButton({ layout = false }) { Text("完成") } })
             HorizontalDivider(thickness = .5.dp)
             Option("隐私模式", "隐藏金额并限制截屏", display.privateMode) { update(display.copy(privateMode = it)) }
             SettingsTitle("记账与核对")

@@ -4,6 +4,9 @@ import io.github.deeplycoffee.mutsumi.ledger.*
 import java.time.LocalDate
 
 data class Segment(val key: String, val rows: List<Line>) {
+    val purchases by lazy { rows.filter { it.entry.kind == Kind.EXPENSE } }
+    val averagePurchase: Long? get() = if (purchases.isEmpty()) null else
+        (purchases.sumOf { it.amount.toBigInteger() } / purchases.size.toBigInteger()).toLong()
     val amount = rows.fold(0L) { total, line -> Math.addExact(total, line.amount) }
 }
 

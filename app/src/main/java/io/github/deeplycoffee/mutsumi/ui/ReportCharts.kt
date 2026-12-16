@@ -252,12 +252,19 @@ internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
 }
 
 @Composable
-internal fun MerchantRank(model: BookModel, report: Breakdown, open: OpenRows) {
+internal fun MerchantRank(model: BookModel, report: Breakdown, previous: Breakdown, open: OpenRows) {
     var all by rememberSaveable { mutableStateOf(false) }
     Column {
         val rules = if (model.selection.personalCny) remember { model.rules.catch { emit(emptyList()) } }
             .collectAsState(emptyList()).value.associate { it.merchant to it.category } else emptyMap()
-        Text("商家排行",style = MaterialTheme.typography.titleLarge)
+        var compare by rememberSaveable { mutableStateOf(false) }
+        val prior = remember(previous) { previous.merchants.associateBy { it.key } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("商家排行",Modifier.weight(1f),style = MaterialTheme.typography.titleLarge)
+            if (report.merchants.isNotEmpty()) TextButton({ compare = !compare }) {
+                Text(if (compare) "收起对比" else "上期对比")
+            }
+        }
         if (report.merchants.isEmpty()) Text("暂无记录")
         report.merchants.take(if (all) Int.MAX_VALUE else 5).forEachIndexed { i, s ->
             if (i > 0) HorizontalDivider(thickness = .5.dp)
@@ -284,6 +291,14 @@ internal fun MerchantRank(model: BookModel, report: Breakdown, open: OpenRows) {
                 }
                 if (s.key.isNotBlank() && model.selection.personalCny) MerchantButton(model,s.key)
                 Text(funds(s.amount,false), style = AmountStyle.copy(fontFamily = DisplayFigures,fontSize = 17.sp))
+            }
+            if (compare) {
+                val before = prior[s.key]
+                val avg = s.averagePurchase
+                Text((if (avg == null) "暂无消费" else "${s.purchases.size} 笔消费 · 均笔 " + funds(avg,false)) +
+                    (if (before == null) " · 上期无记录" else " · 上期净支出 " + funds(before.amount,false)),
+                    Modifier.padding(bottom = 10.dp),style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (report.merchants.size > 5) TextButton({ all = !all }) { Text(if (all) "收起" else "查看全部") }

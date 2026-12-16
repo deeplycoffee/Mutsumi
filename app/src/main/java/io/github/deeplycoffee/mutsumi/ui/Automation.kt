@@ -132,7 +132,7 @@ internal fun Automation(model: BookModel, back: () -> Unit) {
             SectionLabel("支付来源偏好")
             listOf(Source.WeChat, Source.Alipay, Source.Bank).forEach { source ->
                 var on by remember { mutableStateOf(settings.enabled(source)) }
-                MenuLine(source.title, if (on) "先确认" else "关闭",
+                MenuLine(if (source == Source.Bank) "招商银行 App 通知" else source.title, if (on) "先确认" else "关闭",
                     when (source) {
                         Source.WeChat -> R.drawable.ic_wechat
                         Source.Alipay -> R.drawable.ic_alipay

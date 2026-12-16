@@ -205,12 +205,11 @@ private fun WeatherCredit() {
 @Composable
 internal fun WeatherSummary(sky: WeatherNow, display: Display) {
     var expanded by remember { mutableStateOf(false) }
-    val label = if (sky.upcoming != null && !sky.current.wet) "备伞" else sky.current.sky
-    val summary = (if (sky.cached) "约 " else "") + label + "  ${sky.current.degrees}°"
-    Row(Modifier.clickable(onClickLabel = "逐小时天气") { expanded = true }.heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SkyIcon(sky.current.sky,MaterialTheme.colorScheme.primary,18.dp)
-        Text(summary,color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.labelMedium)
+    val summary = (if (sky.cached) "约 " else "") + "${sky.current.degrees}°  ${sky.current.sky}"
+    Row(Modifier.clickable(onClickLabel = "逐小时天气") { expanded = true }.heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        SkyIcon(sky.current.sky,Color.White,19.dp)
+        Text(summary,color = Color.White,style = MaterialTheme.typography.bodyLarge)
     }
     if (expanded) AlertDialog(onDismissRequest = { expanded = false },title = { Text(sky.city.name) },text = {
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {

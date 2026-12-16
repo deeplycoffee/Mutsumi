@@ -194,6 +194,7 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
     var taps by remember(scene, d.stage) { mutableIntStateOf(0) }
     var tappedAt by remember { mutableLongStateOf(0L) }
     val message = line.text
+    val ledge = summary != null && d.chibi
     val panel = Modifier.padding(horizontal = Margin)
     Row(panel.fillMaxWidth().heightIn(min = 48.dp)
         .clickable(onClickLabel = if (d.dialogue) "换一句" else "换个动作") {
@@ -204,7 +205,7 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
                 if (line.action == SceneAction.PEEK) LineReading(if (d.stage) "帽子都要掉了。" else "……听得到。", Pose.MUSIC, action = SceneAction.LISTEN)
                 else LineReading(if (d.stage) "抓到你了。" else "……我在。", Pose.WATCH, action = SceneAction.PEEK)
             } else last.choose(lines)
-        }.padding(vertical = 4.dp),
+        }.padding(top = 4.dp, bottom = if (ledge) 0.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (d.chibi) {
             val pose = remember { Animatable(0f) }
@@ -224,7 +225,10 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
                 line.pose == Pose.CHECK && (scene == Scene.REVIEW || scene == Scene.REPORT || scene == Scene.HISTORY) -> SceneAction.AUDIT
                 else -> null
             }
-            val sprite = Modifier.size(when {
+            val peeking = ledge && (taps == 0 || special == SceneAction.PEEK)
+            val sprite = if (peeking) Modifier.align(Alignment.Bottom).width(if (roomy()) 132.dp else 114.dp)
+                .aspectRatio(1.5f).offset(y = if (d.stage) 2.dp else 7.dp)
+                else Modifier.size(when {
                 scene == Scene.ENTRY -> 60.dp
                 summary != null -> if (roomy()) 110.dp else 98.dp
                 special != null -> 98.dp
@@ -234,13 +238,33 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
                 rotationZ = tilt * amount
                 translationY = 5.dp.toPx() * amount - 6.dp.toPx() * kotlin.math.sin(amount * Math.PI).toFloat()
             }
-            if (special != null) SceneArt(d,sprite,special)
+            if (peeking) Image(painterResource(if (d.stage) R.drawable.mortis_ledge else R.drawable.mutsumi_ledge),
+                "探头",sprite)
+            else if (special != null) SceneArt(d,sprite,special)
             else Chibi(line.pose,sprite,d.stage,describe = true)
         }
         Column(Modifier.padding(start = if (d.chibi) 8.dp else 0.dp)) {
             summary?.invoke()
             if (d.dialogue) Text(message,Modifier.padding(bottom = if (summary == null) 0.dp else 6.dp),
                 style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (ledge && d.dialogue) {
+                val ink = MaterialTheme.colorScheme.primary.copy(alpha = .55f)
+                Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val stem = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(0f,h * .55f)
+                        cubicTo(.36f*w,.1f*h,.81f*w,1.4f*h,.95f*w,h*.22f)
+                    }
+                    drawPath(stem,ink,style = androidx.compose.ui.graphics.drawscope.Stroke(.65.dp.toPx()))
+                    val leaf = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(.93f*w,h*.42f)
+                        quadraticTo(.94f*w,0f,.98f*w,0f)
+                        quadraticTo(.97f*w,h*.48f,.93f*w,h*.42f)
+                    }
+                    drawPath(leaf,ink)
+                }
+            }
         }
     }
 }
@@ -264,7 +288,7 @@ internal fun PeekDivider(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(76.dp),contentAlignment = Alignment.BottomCenter) {
         HorizontalDivider(Modifier.padding(horizontal = Margin),thickness = .6.dp,
             color = MaterialTheme.colorScheme.primary.copy(alpha = .44f))
-        Image(painterResource(if (stage) R.drawable.mortis_peek else R.drawable.mutsumi_peek),
-            null,Modifier.width(148.dp).offset(y = 5.dp).requiredHeight(99.dp))
+        Image(painterResource(if (stage) R.drawable.mortis_ledge else R.drawable.mutsumi_ledge),
+            null,Modifier.width(112.dp).offset(y = if (stage) 2.dp else 7.dp).height(75.dp))
     }
 }

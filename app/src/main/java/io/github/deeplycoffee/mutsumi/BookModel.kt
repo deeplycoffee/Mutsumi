@@ -373,6 +373,17 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         invalidateHistory()
     }
 
+    enum class HomeSection(val label: String) {
+        WEATHER("封面天气"), TOTAL("总预算"), CATEGORIES("分类余量"), OTHER("其他支出"),
+        SUMMARY("今日摘要与陪伴"), PENDING("待确认入口"), DUE("周期账单提醒"), RECENT("最近流水")
+    }
+    private var hiddenSections by mutableStateOf(preferences.getStringSet("home.hidden", emptySet()).orEmpty())
+    fun shows(section: HomeSection) = section.name !in hiddenSections
+    fun show(section: HomeSection, enabled: Boolean) {
+        hiddenSections = if (enabled) hiddenSections - section.name else hiddenSections + section.name
+        preferences.edit().putStringSet("home.hidden",hiddenSections).apply()
+    }
+
     private val homeKey get() = "overview.${selection.book}.${selection.currency}."
     fun pinnedCategories() = (0..2).mapNotNull { preferences.getString(homeKey + "pin$it", null) }
     fun pinCategories(ids: List<String>) {

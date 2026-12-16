@@ -24,9 +24,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import io.github.deeplycoffee.mutsumi.Display
+import io.github.deeplycoffee.mutsumi.BookModel.HomeSection
 import io.github.deeplycoffee.mutsumi.R
 import io.github.deeplycoffee.mutsumi.ledger.MonthlyTotals
 import java.time.YearMonth
+import java.time.LocalDate
 
 @Composable
 internal fun MonthCover(
@@ -49,6 +51,11 @@ internal fun MonthCover(
         if (target.year in 1..9998) change(target)
     }
     val shade = LocalDensity.current.fontScale > 1.25f || expense.length > 9
+    val today = LocalDate.now()
+    val sky = LocalWeather.current
+    val weather = sky?.now
+    val manual = display.weather.takeIf { sky?.city == null && it.startsWith("$today|") }?.substringAfter('|')
+    val showWeather = model.shows(HomeSection.WEATHER) && !display.privateMode && display.company != 0 && (weather != null || !manual.isNullOrBlank())
     val art = currentArt(display,if (month == current) java.time.LocalDate.now().monthValue else month.monthValue)
     Cover(art != null, imageId = art ?: R.drawable.rain, motion = display.motion) {
         if (shade && art != null) {
@@ -73,24 +80,30 @@ internal fun MonthCover(
                     val title = buildAnnotatedString {
                         append(label)
                         if (label.startsWith("Mortis")) addStyle(SpanStyle(
-                            fontFamily = MortisLettering, fontSize = 1.14.em,letterSpacing = 0.sp), 0, 6)
+                            fontFamily = MortisLettering, fontSize = 1.34.em,letterSpacing = 0.sp), 0, 6)
                     }
                     Text(title, color = Color(0xFFFFFAEF), style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = FontFamily.Serif,fontWeight = FontWeight.Normal,
-                        fontSize = if (shade) 21.sp else 27.sp,letterSpacing = 1.15.sp),
+                        fontFamily = if (label == "小睦账本" || label == "Mortis账本") BookLettering else FontFamily.Serif,fontWeight = FontWeight.Normal,
+                        fontSize = if (shade) 24.sp else 31.sp,letterSpacing = 1.sp),
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     CoverFlourish()
                 }
             }
-            if (art != null) Spacer(Modifier.height(if (roomy()) 36.dp else 21.dp))
-            Row(Modifier.clickable(onClickLabel = "选择月份") { calendar = true }.heightIn(min = 48.dp),
+            if (showWeather) {
+                if (weather != null) WeatherSummary(weather, display)
+                else Row(Modifier.heightIn(min = 36.dp),verticalAlignment = Alignment.CenterVertically) {
+                    SkyIcon(manual.orEmpty(),Color.White,18.dp)
+                    Text("  $manual",color = Color.White,style = MaterialTheme.typography.bodyMedium)
+                }
+            } else if (art != null) Spacer(Modifier.height(if (roomy()) 25.dp else 13.dp))
+            Row(Modifier.clickable(onClickLabel = "选择月份") { calendar = true }.heightIn(min = if (showWeather) 26.dp else 36.dp),
                 verticalAlignment = Alignment.Bottom) {
                 val date = if (month == current) "本期" else "${month.year} 年 ${month.monthValue} 月"
                 Text(date, color = Color.White,
                     modifier = Modifier.semantics { contentDescription = "${month.year} 年 ${month.monthValue} 月" },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif, letterSpacing = 1.3.sp))
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = LedgerHeading, fontSize = 16.sp, letterSpacing = .6.sp))
                 if (!display.folded) Text("净支出", Modifier.clearAndSetSemantics { },
-                    color = Color.White.copy(alpha = .9f),style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Serif, letterSpacing = 1.3.sp))
+                    color = Color.White.copy(alpha = .9f),style = MaterialTheme.typography.bodyMedium.copy(fontFamily = LedgerHeading, fontSize = 16.sp, letterSpacing = .6.sp))
             }
             if (display.folded) {
                 Text("净支出  $expense",color = Color.White,
@@ -109,8 +122,8 @@ internal fun MonthCover(
                         fontSize = when {
                             expense.length > 10 -> 22.sp
                             shade -> 28.sp
-                            roomy() -> 41.sp
-                            else -> 38.sp
+                            roomy() -> 38.sp
+                            else -> 35.sp
                         }))
                 }
             }

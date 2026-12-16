@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import io.github.deeplycoffee.mutsumi.BookModel
+import io.github.deeplycoffee.mutsumi.BookModel.HomeSection
 import io.github.deeplycoffee.mutsumi.data.*
 import io.github.deeplycoffee.mutsumi.ledger.*
 import java.time.LocalDate
@@ -45,26 +46,31 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, totals: MonthlyTotal
         val limits = remember(data,anchor) { data.budgets(anchor) }
         val combined = if (d.sumCategories) limits.combined(totals.expense) else null
         val budget = combined ?: totals
-        BudgetMeter(budget, hidden, combined != null, model.calendar.payday) { open(false) }
-        if (d.sumCategories && combined == null && !hidden) Text(
+        val items = data.bills
+        val guide = remember(data,day) { data.guide(anchor,items) }
+        if (model.shows(HomeSection.TOTAL)) BudgetMeter(budget, hidden, combined != null,
+            model.calendar.payday, guide.takeIf { day in span },span.days) { open(false) }
+        if (model.shows(HomeSection.TOTAL) && d.sumCategories && combined == null && !hidden) Text(
             if (totals.limit == null) "还没有月度分类预算" else "暂无可用分类合计，沿用手动总预算",
             Modifier.padding(horizontal = Margin), style = MaterialTheme.typography.labelMedium)
-        key(model.selection,month) {
+        if (model.shows(HomeSection.CATEGORIES) || model.shows(HomeSection.OTHER)) key(model.selection,month) {
             HomeCategories(model, data, limits, anchor, hidden) { open(false) }
+        }
+        if (!model.shows(HomeSection.SUMMARY)) {
+            if (!hidden && day in span && model.shows(HomeSection.DUE) && data.bills.any { it.date <= day })
+                TextButton({ open(true) }) { Text("周期账单待处理  ›") }
+            return@WithInsights
         }
         if (hidden || day !in span) {
             QuietCompanion(model)
             return@WithInsights
         }
-        val items = data.bills
-        val guide = remember(data,items,day) { data.guide(day,items) }
         val due = items.count { it.date <= day }
         val colors = MaterialTheme.colorScheme
         val hint = guide.warning?.takeIf { model.budgetHints && (combined == null || it.category.isNotEmpty()) &&
             (it.category.isBlank() || it.cycle != Cycle.MONTH) }
         val today = remember(data, day, budget) { data.todayFigures(day,budget,guide) }
         var useAvailable by remember(model.selection) { mutableStateOf(model.showAvailable) }
-        val sky = LocalWeather.current
         val summary: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 val available = today.available.takeIf { useAvailable }
@@ -83,13 +89,6 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, totals: MonthlyTotal
                         model.showAvailable = useAvailable
                     }.heightIn(min = 40.dp).padding(vertical = 8.dp),
                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), color = colors.primary)
-                    val now = sky?.now
-                    if (now != null) WeatherSummary(now,d)
-                    else if (sky?.city == null && d.weather.startsWith("$day|")) {
-                        val label = d.weather.substringAfter('|')
-                        SkyIcon(label,colors.primary,18.dp)
-                        Text(" $label",style = MaterialTheme.typography.labelMedium)
-                    }
                 }
                 if (available != null && guide.reserved > 0) Text("已预留 " + funds(guide.reserved,false),
                     style = MaterialTheme.typography.labelMedium)
@@ -100,7 +99,7 @@ internal fun HomeLimits(model: BookModel, month: YearMonth, totals: MonthlyTotal
                 }
                 if (combined == null && model.budgetHints && guide.earlyDays > 0) Text("预计提前 ${guide.earlyDays} 天用完预算",
                     style = MaterialTheme.typography.bodyMedium)
-                if (due > 0) TextButton({ open(true) }) { Text("周期账单  ·  $due 笔待处理  ›") }
+                if (due > 0 && model.shows(HomeSection.DUE)) TextButton({ open(true) }) { Text("周期账单  ·  $due 笔待处理  ›") }
             }
         }
         if (d.company == 3 && (d.dialogue || d.chibi)) {
@@ -428,6 +427,8 @@ internal fun CategoryMeters(model: BookModel, data: Snapshot, limits: List<Allow
                 }
                 LinearProgressIndicator(progress = { if (item.left <= 0) 0f else 1f - item.fraction },
                     modifier = Modifier.fillMaxWidth(), color = tint, trackColor = colors.outlineVariant.copy(alpha = .35f),drawStopIndicator = {})
+                Text("已用 " + funds(item.used,false) + " / " + funds(item.cap,false),
+                    style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
                 points.lastOrNull()?.takeIf { it.date == day }?.let { today ->
                     DayFigures(today,"今日")
                 }

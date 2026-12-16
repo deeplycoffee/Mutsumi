@@ -210,6 +210,7 @@ internal fun Review(model: BookModel, row: Candidate, initialShop: String? = nul
     var original by remember { mutableStateOf<Refundable?>(null) }
     val minor = runCatching { Money.parse(amount).minor }.getOrNull()
     val related by remember(row) { model.related(row).catch { error = "其他提醒读取失败" } }.collectAsState(emptyList())
+    var pickedAccount by remember { mutableStateOf(false) }
     var paired by remember(minor) { mutableStateOf<Candidate?>(null) }
     var shop by remember { mutableStateOf(row.merchant.orEmpty()) }
     val recent by remember { model.recentShops.catch { error = "最近商家读取失败" } }.collectAsState(emptyList())
@@ -274,7 +275,11 @@ internal fun Review(model: BookModel, row: Candidate, initialShop: String? = nul
                 }
             }
             OutlinedTextField(amount, {
-                if (it != amount && paired != null) { paired = null; changeShop(row.merchant.orEmpty()) }
+                if (it != amount && paired != null) {
+                    if (!pickedAccount) account = accounts.find { choice -> choice.id == (row.proposedAccount ?: row.source.account) }?.id
+                    paired = null
+                    changeShop(row.merchant.orEmpty())
+                }
                 amount = it.take(18)
             }, Modifier.fillMaxWidth(), label = { Text(if (row.refund) "退款金额（元）" else if (row.income) "收入金额（元）" else "支出金额（元）") },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -290,11 +295,15 @@ internal fun Review(model: BookModel, row: Candidate, initialShop: String? = nul
                     }
                 }
                 if (minor != null && minor == row.minor && related.isNotEmpty()) {
-                    SectionLabel("附近同额提醒 · 可关联为一笔")
+                    SectionLabel(if (related.size > 1) "多笔同额提醒 · 请选择同一笔" else "附近同额提醒 · 可关联为一笔")
                     related.forEach { other ->
                         Option(other.merchant ?: other.source.title,
                             other.source.title + " · " + stamp(other.time, other.zone), paired == other) {
                             paired = if (it) other else null
+                            if (!pickedAccount && row.source == Source.Alipay && row.proposedAccount == null) {
+                                val id = if (paired?.source == Source.Bank) "bank" else row.source.account
+                                account = accounts.find { choice -> choice.id == id }?.id
+                            }
                             if (row.merchant != null || paired?.merchant != null || !it) changeShop(row.merchant ?: paired?.merchant.orEmpty())
                             if (!chosenCategory) category = row.category ?: paired?.category
                             rule = false
@@ -302,7 +311,7 @@ internal fun Review(model: BookModel, row: Candidate, initialShop: String? = nul
                     }
                 }
                 HistoryPicker("账户", accounts.find { it.id == account }?.name ?: "请选择",
-                    accounts.map { it.name to it.id }) { account = it }
+                    accounts.map { it.name to it.id }) { account = it; pickedAccount = true }
                 if (!row.income && shortcuts.isNotEmpty()) {
                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         shortcuts.forEach { pick ->

@@ -10,15 +10,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import io.github.deeplycoffee.mutsumi.BookModel
+import io.github.deeplycoffee.mutsumi.BookModel.HomeSection
 import io.github.deeplycoffee.mutsumi.data.*
 import io.github.deeplycoffee.mutsumi.ledger.*
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 private val Window.label get() = when (this) {
     Window.MONTH -> "本月"
@@ -27,22 +28,49 @@ private val Window.label get() = when (this) {
 }
 
 @Composable
-private fun CategorySlot(modifier: Modifier, stacked: Boolean, ring: @Composable () -> Unit,
-                         details: @Composable () -> Unit) {
-    if (stacked) {
-        Row(modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ring()
-            Column(Modifier.weight(1f).padding(start = 16.dp)) { details() }
+private fun CategoryLine(id: String, name: String, period: Window, item: Allowance?, selected: Boolean,
+                         hidden: Boolean, select: () -> Unit, change: (Window) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (item == null) colors.outline else allowanceTint(item)
+    val label = if (item == null) "未设额度" else balance(item.left)
+    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f ||
+        label.length > 10 || name.length > 4
+    var menu by remember { mutableStateOf(false) }
+    val meter: @Composable RowScope.() -> Unit = {
+        val fraction = if (item == null || item.left <= 0) 0f else (1f - item.fraction).coerceIn(0f,1f)
+        Box(Modifier.weight(1f).height(8.dp).background(colors.outlineVariant.copy(alpha = .56f),MaterialTheme.shapes.medium)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(tint,MaterialTheme.shapes.medium))
         }
-    } else {
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            ring()
-            details()
-        }
+        if (!hidden) Text(buildAnnotatedString {
+            append(label)
+            if (item != null) addStyle(SpanStyle(fontFamily = DisplayFigures),label.indexOf(' ') + 1,label.length)
+        }, Modifier.widthIn(min = 85.dp).padding(start = 8.dp),textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            color = if (item == null) colors.onSurfaceVariant else if (item.left < 0) colors.error else colors.primary,
+            style = MaterialTheme.typography.bodyLarge)
     }
+    Column(Modifier.fillMaxWidth().clickable(enabled = !hidden,onClickLabel = "查看$name 近七天支出", onClick = select)) {
+        Row(Modifier.heightIn(min = 52.dp),verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(categoryIcon(id)),null,Modifier.size(23.dp),tint = colors.primary)
+            Text(name, if (stacked) Modifier.weight(1f).padding(start = 8.dp) else Modifier.padding(start = 7.dp).widthIn(min = 37.dp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                color = if (selected) colors.primary else colors.onSurface)
+            Box(Modifier.padding(horizontal = 7.dp)) {
+                Text(period.label + " ▾", Modifier.clickable(enabled = !hidden,onClickLabel = "切换$name 周期") { menu = true }
+                    .padding(vertical = 9.dp).border(.7.dp,colors.outlineVariant,androidx.compose.foundation.shape.CircleShape)
+                    .padding(horizontal = 9.dp,vertical = 3.dp),style = MaterialTheme.typography.labelMedium)
+                DropdownMenu(menu,{ menu = false }) {
+                    Window.entries.forEach { option ->
+                        DropdownMenuItem(text = { Text(option.label) },onClick = { change(option); menu = false })
+                    }
+                }
+            }
+            if (!stacked) meter()
+        }
+        if (stacked) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp),verticalAlignment = Alignment.CenterVertically) { meter() }
+    }
+    HorizontalDivider(thickness = .5.dp)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeCategories(model: BookModel, data: Snapshot, limits: List<Allowance>,
                             day: LocalDate, hidden: Boolean, budget: () -> Unit) {
@@ -66,75 +94,27 @@ internal fun HomeCategories(model: BookModel, data: Snapshot, limits: List<Allow
     }
     Column(Modifier.padding(horizontal = Margin)) {
         HorizontalDivider(thickness = .5.dp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("分类余量",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
-            if (!hidden) TextButton({ managing = true }) { Text("管理") }
-            TextButton(budget) { Text("全部预算",style = MaterialTheme.typography.bodyMedium) }
-        }
-        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val stacked = scale > 1.2f || ids.any { id ->
-            limits.any { it.category == id && period(id).matches(it.cycle) && it.left !in -99999L..999999L }
-        }
-        FlowRow(maxItemsInEachRow = if (stacked) 1 else 3) {
+        if (model.shows(HomeSection.CATEGORIES)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("分类余量",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+                if (!hidden) TextButton({ managing = true }) { Text("管理") }
+                TextButton(budget) { Text("全部预算",style = MaterialTheme.typography.bodyMedium) }
+            }
             ids.forEach { id -> key(id) {
                 val window = period(id)
-                val item = limits.find { it.category == id && window.matches(it.cycle) }
-                val tint = if (item == null) colors.outline else allowanceTint(item)
-                val name = model.categoryName(id)
-                var menu by remember { mutableStateOf(false) }
-                CategorySlot(Modifier.weight(1f).background(if (focus == id) colors.surfaceContainer
-                    else androidx.compose.ui.graphics.Color.Transparent, MaterialTheme.shapes.medium)
-                    .clickable(enabled = !hidden, onClickLabel = "查看$name 近七天支出") {
-                        focus = id.takeUnless { it == focus }
-                    }.padding(vertical = 2.dp), stacked, ring = {
-                    Box(Modifier.size(56.dp),contentAlignment = Alignment.Center) {
-                        if (item != null) CircularProgressIndicator(
-                            progress = { if (item.left <= 0) 0f else 1f - item.fraction },
-                            modifier = Modifier.fillMaxSize(), color = tint,
-                            trackColor = colors.outlineVariant.copy(alpha = .55f), strokeWidth = 3.6.dp)
-                        Icon(painterResource(categoryIcon(id)), null, Modifier.size(25.dp), tint = colors.primary)
-                    }
-                }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(name,Modifier.weight(1f,fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp))
-                        Box {
-                            Text(window.label + " ▾", Modifier.clickable(enabled = !hidden, onClickLabel = "切换$name 周期") { menu = true }
-                                .padding(horizontal = 5.dp,vertical = 8.dp),color = colors.primary,style = MaterialTheme.typography.labelMedium)
-                            DropdownMenu(menu, { menu = false }) {
-                                Window.entries.forEach { option ->
-                                    DropdownMenuItem(text = { Text(option.label) }, onClick = {
-                                        windows[id] = option
-                                        model.saveWindow(id,option)
-                                        menu = false
-                                    })
-                                }
-                            }
-                        }
-                    }
-                    if (!hidden) {
-                        val label = if (item == null) "未设额度" else balance(item.left)
-                        Text(buildAnnotatedString {
-                            append(label)
-                            if (item != null) addStyle(SpanStyle(fontFamily = DisplayFigures, fontSize = 17.sp),
-                                label.indexOf(' ') + 1, label.length)
-                        },style = MaterialTheme.typography.bodyMedium,
-                            color = when {
-                                item == null -> colors.onSurfaceVariant
-                                item.left < 0 -> colors.error
-                                else -> colors.primary
-                            })
-                    }
+                val limit = limits.find { it.category == id && window.matches(it.cycle) }
+                CategoryLine(id,model.categoryName(id),window,limit,focus == id,hidden,
+                    select = { focus = id.takeUnless { it == focus } }) { option ->
+                    windows[id] = option
+                    model.saveWindow(id,option)
+                }
+                if (!hidden && focus == id) key(window) {
+                    CategoryTrend(model,data,day,id,window,limit)
                 }
             } }
+            if (ids.isEmpty() && !hidden) Text("在管理中固定常用分类，最多三项。", style = MaterialTheme.typography.bodyMedium)
         }
-        if (ids.isEmpty() && !hidden) Text("在管理中固定常用分类，最多三项。", style = MaterialTheme.typography.bodyMedium)
-        if (!hidden) {
-            focus?.let { id -> key(id,period(id)) {
-                val window = period(id)
-                CategoryTrend(model,data,day,id,window,limits.find { it.category == id && window.matches(it.cycle) },budget)
-            } }
-            HorizontalDivider(Modifier.padding(top = 12.dp),thickness = .5.dp)
+        if (!hidden && model.shows(HomeSection.OTHER)) {
             var other by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().clickable { other = true }.heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -201,7 +181,7 @@ private fun PinPicker(model: BookModel, choices: List<Choice>, ids: List<String>
 
 @Composable
 private fun CategoryTrend(model: BookModel, data: Snapshot, day: LocalDate, id: String, window: Window,
-                          limit: Allowance?, budget: () -> Unit) {
+                          limit: Allowance?) {
     val colors = MaterialTheme.colorScheme
     val mean = remember(data,day) { data.meanBalance(id,window,day) }
     val points = remember(data,day) { data.lastWeek(id,day) }
@@ -216,7 +196,7 @@ private fun CategoryTrend(model: BookModel, data: Snapshot, day: LocalDate, id: 
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(reveal).padding(top = 8.dp).background(colors.surfaceContainer,MaterialTheme.shapes.large)
         .padding(12.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val showPace = model.display.dailyCategories && range.days > 1 && limit != null
-        if (showPace && limit != null) {
+        if (showPace) {
             val average = funds(data.todayFor(limit,day).second,false)
             Text(buildAnnotatedString {
                 append("日均可用  ")
@@ -227,23 +207,59 @@ private fun CategoryTrend(model: BookModel, data: Snapshot, day: LocalDate, id: 
         }
         Text(model.categoryName(id) + " · " + window.label + "净支出 " + funds(data.spend.usage(range,id),false),
             style = MaterialTheme.typography.bodyMedium)
-        if (limit == null) TextButton(budget) { Text("未设额度 · 去设置") }
+
         val unit = when (window) { Window.MONTH -> "月"; Window.WEEK -> "周"; Window.DAY -> "日" }
-        Text(if (mean == null) "暂无${unit}均余额" else "近 ${mean.samples} ${unit} · ${unit}均余额 " + funds(mean.minor,false),
-            style = MaterialTheme.typography.bodyMedium,color = colors.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (mean == null) "暂无${unit}均余额" else "近 ${mean.samples} ${unit} · ${unit}均余额 " + funds(mean.minor,false),
+                Modifier.weight(1f),style = MaterialTheme.typography.bodyMedium,color = colors.onSurfaceVariant)
+            EditCategoryLimit(model,data,day,id,window,limit)
+        }
         HorizontalDivider()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (pacing && showPace) "日均可用" else "近七天净支出",Modifier.weight(1f))
             if (showPace)
                 TextButton({ pacing = !pacing }) { Text(if (pacing) "看支出" else "看日均") }
         }
-        if (pacing && showPace && limit != null) PaceChart(data.pace(limit,day))
+        if (pacing && showPace) PaceChart(data.pace(limit,day))
         else SpendBars(points) { selected = it }
     }
     selected?.let { date ->
         WithInsights(model,Span(date)) { detail ->
             Statement(model,model.categoryName(id) + "\n$date",
                 detail.breakdown(Span(date)).expenses.filter { it.groupId == id }) { selected = null }
+        }
+    }
+}
+
+@Composable
+private fun EditCategoryLimit(model: BookModel, data: Snapshot, day: LocalDate, id: String, window: Window, limit: Allowance?) {
+    var editing by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    TextButton({ editing = true }) { Text(if (limit == null) "设置额度" else "调整预算") }
+    if (!editing) return
+    val cycle = limit?.cycle ?: when (window) {
+        Window.MONTH -> Cycle.MONTH
+        Window.WEEK -> Cycle.WEEK
+        Window.DAY -> Cycle.WORKDAY
+    }
+    val plan = Plan(id,cycle,data.calendar.anchor(cycle,day),limit?.cap)
+    PlanEditor(model,day,data.plans,plan,null,saving,{ editing = false }) { changes ->
+        if (!saving) {
+            saving = true
+            scope.launch {
+                try {
+                    model.savePlans(changes)
+                    editing = false
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(context,"预算未保存，请重试",android.widget.Toast.LENGTH_SHORT).show()
+                } finally {
+                    saving = false
+                }
+            }
         }
     }
 }

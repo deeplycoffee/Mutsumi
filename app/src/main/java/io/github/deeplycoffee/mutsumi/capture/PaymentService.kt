@@ -102,7 +102,8 @@ class PaymentService : NotificationListenerService() {
             when {
                 source == Source.Sms -> BankText.parse(title, body, time)
                 source == Source.WeChat && (message || summary) -> PaymentParser.wechat(sbn.key, time, title, body)
-                message || summary -> null
+                summary -> null
+                message -> PaymentParser.tradeNotice(source, sbn.key, time, title, body)
                 else -> PaymentParser.parse(source, sbn.key, time, title, body)
             }
         } ?: return

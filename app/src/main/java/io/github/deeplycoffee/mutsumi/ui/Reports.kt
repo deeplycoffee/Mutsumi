@@ -187,7 +187,7 @@ internal fun Reports(model: BookModel) {
                 SixMonths(data.trend, numbers) { month, role -> trend = month to role }
                 if (period == Period.MONTH) CategoryMeters(model,data,data.budgets(LocalDate.now().takeIf { it in span } ?: span.start))
                 HeatCalendar(report, numbers, open)
-                MerchantRank(model,report, open)
+                MerchantRank(model,report,prior,open)
                 if (model.display.company == 3) key(span) { CompanionLine(model.display, Scene.REPORT) }
                 Spacer(Modifier.height(Section))
             }
@@ -206,6 +206,14 @@ internal fun Reports(model: BookModel) {
         var to by remember { mutableStateOf(span.end) }
         AlertDialog(onDismissRequest = { custom = false }, title = { Text("自定义区间") }, text = {
             Column {
+                Row {
+                    listOf(7,30).forEach { days ->
+                        TextButton({
+                            to = LocalDate.now()
+                            from = to.minusDays(days - 1L)
+                        }) { Text("近 ${days} 天") }
+                    }
+                }
                 DateButton(from, "从  $from") { from = it }
                 DateButton(to, "至  $to") { to = it }
                 if (from > to) Text("结束日期应不早于开始日期")

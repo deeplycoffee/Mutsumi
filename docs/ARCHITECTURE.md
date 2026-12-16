@@ -143,3 +143,7 @@ ui/CharacterPack 在 IO 线程校验本地 ZIP、原子替换，界面按需解�
 ### M16.3 / M17.3
 
 app/data/HomeBudget 基于 Snapshot 计算七天支出、其他、均值与今日可用。ui/HomeCategories 处理固定位置、周期选择和下钻。app/src/main/res/font 只打包两份 Bodoni Moda 字形子集，共 7536 字节，许可保存在 assets/licenses。字体来自 Google Fonts 的 ofl/bodonimoda，使用 fontTools 离线固定 opsz 14、数字 wght 465、斜体 wght 430，仅保留金额及 Mortis 所需字符。无新运行依赖。
+
+## M16.4 资源
+
+沿用两模块。app/src/main/res/font 新增 brush、signature、figures、wenkai，分别来自 Google Fonts 的 Ma Shan Zheng、Allura、Lora、LXGW WenKai TC。仅打包改名的字体子集，OFL 随 app/src/main/assets/licenses 分发。两张透明探头图位于 drawable-nodpi。无新运行依赖。

@@ -18,7 +18,10 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.sp
 import io.github.deeplycoffee.mutsumi.BookModel
+import io.github.deeplycoffee.mutsumi.BookModel.HomeSection
 import io.github.deeplycoffee.mutsumi.data.EntryRow
+import io.github.deeplycoffee.mutsumi.data.DailyGuide
+import io.github.deeplycoffee.mutsumi.data.freeBalance
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
 import io.github.deeplycoffee.mutsumi.ledger.MonthlyTotals
@@ -101,7 +104,8 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
         val data = report.takeUnless { failed }
         val list = if (filter == null) scroll else rememberLazyListState()
         val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
-        val more = (data?.latest?.size ?: 0) > count
+        val showRows = filter != null || model.shows(HomeSection.RECENT)
+        val more = showRows && (data?.latest?.size ?: 0) > count
         val pull = remember(count,more,threshold) {
             object : NestedScrollConnection {
                 var distance = 0f
@@ -152,19 +156,19 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                         HorizontalDivider(Modifier.padding(horizontal = Margin), thickness = .5.dp)
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("最近流水", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.titleMedium)
-                            if (model.selection.personalCny && pending > 0) TextButton(onClick = { reviewing = true }, colors = ButtonDefaults.textButtonColors(containerColor = Amber.copy(.18f))) { Text("待确认 $pending 项") }
+                            Text(if (showRows) "最近流水" else "当月流水", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.titleMedium)
+                            if (model.selection.personalCny && pending > 0 && model.shows(HomeSection.PENDING)) TextButton(onClick = { reviewing = true }, colors = ButtonDefaults.textButtonColors(containerColor = Amber.copy(.18f))) { Text("待确认 $pending 项") }
                             TextButton(onClick = { detail = Detail.All }) { Text("全部  ›") }
                         }
                     }
-                    if (data.latest.isEmpty()) item {
+                    if (showRows && data.latest.isEmpty()) item {
                         Text("所选月份暂无记录", Modifier.padding(Margin), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(data.latest.take(count), key = { it.id }) { row ->
+                    if (showRows) items(data.latest.take(count), key = { it.id }) { row ->
                         TransactionRow(row, display.privateMode, true, model.choices, filter == Detail.Expense,
                             onClick = if (display.privateMode) null else ({ entry = row }))
                     }
-                    if (data.latest.size > count) item {
+                    if (more) item {
                         TextButton(onClick = { count += if (filter == null) 5 else 50 }, modifier = Modifier.fillMaxWidth()) { Text(if (filter == null) "继续上滑 · 再看五笔" else "加载更多") }
                     }
                 }
@@ -174,10 +178,26 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
 }
 
 @Composable
-internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean, payday: Int, edit: () -> Unit) {
+internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean, payday: Int,
+                         guide: DailyGuide?, days: Int, edit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val remaining = totals.remaining
     val limit = totals.limit
+    var explain by remember(totals,hidden,guide) { mutableStateOf(false) }
+    if (explain && !hidden && remaining != null && limit != null) {
+        AlertDialog(onDismissRequest = { explain = false },title = { Text("预算明细") },text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text((if (summed) "月度分类合计 " else "手动总预算 ") + funds(limit,false))
+                Text("本期净支出 " + funds(totals.expense,false))
+                if (guide != null) {
+                    Text("待付预留 " + funds(guide.reserved,false))
+                    Text("可自由支配 " + funds(guide.freeBalance(remaining),false),color = colors.primary)
+                    Text("含今天还剩 ${guide.days} 天。进度条上的刻度表示剩余天数占比。",style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },confirmButton = { TextButton({ explain = false; edit() }) { Text("调整预算") } },
+            dismissButton = { TextButton({ explain = false }) { Text("关闭") } })
+    }
     val over = remaining != null && remaining < 0
     val tint = when {
         over -> colors.error
@@ -215,7 +235,7 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
             }
             if (!hidden) {
                 VerticalDivider(Modifier.height(20.dp))
-                Text(used, Modifier.padding(start = 16.dp).widthIn(max = 124.dp),
+                Text(used, Modifier.clickable(onClickLabel = "预算明细") { explain = true }.padding(start = 16.dp).widthIn(max = 124.dp),
                     style = if (used.first().isDigit()) AmountStyle.copy(fontFamily = DisplayFigures, fontSize = 23.sp)
                         else MaterialTheme.typography.bodyMedium, color = if (over) colors.error else colors.primary)
             }
@@ -225,6 +245,9 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
             .progressSemantics(fraction.coerceIn(0f,1f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f,1f)).background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(tint.copy(alpha = .84f), tint)),CircleShape))
+            if (guide != null) Box(Modifier.fillMaxWidth(guide.days.toFloat() / days).fillMaxHeight()) {
+                VerticalDivider(Modifier.align(Alignment.CenterEnd), thickness = 2.dp, color = colors.onSurface.copy(alpha = .58f))
+            }
         }
     }
 }

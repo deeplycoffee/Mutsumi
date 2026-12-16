@@ -8,6 +8,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
+import io.github.deeplycoffee.mutsumi.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,8 +20,10 @@ internal val Peacock = Color(0xFF286259)
 internal val CoverInk = Color(0xFF163B38)
 internal val Amber = Color(0xFFD8B576)
 internal val Mist = Color(0xFFB8ACCE)
-internal val DisplayFigures = FontFamily(androidx.compose.ui.text.font.Font(io.github.deeplycoffee.mutsumi.R.font.bodoni_numerals))
-internal val MortisLettering = FontFamily(androidx.compose.ui.text.font.Font(io.github.deeplycoffee.mutsumi.R.font.bodoni_italic))
+internal val DisplayFigures = FontFamily(Font(R.font.figures))
+internal val MortisLettering = FontFamily(Font(R.font.signature))
+internal val BookLettering = FontFamily(Font(R.font.brush))
+internal val LedgerHeading = FontFamily(Font(R.font.wenkai))
 internal val AmountStyle = TextStyle(
     fontFamily = FontFamily.Serif, fontSize = 34.sp, fontFeatureSettings = "tnum"
 )
@@ -53,7 +57,7 @@ internal fun roomy(): Boolean {
 private fun typography(large: Boolean) = Typography(
     headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 29.sp else 26.sp, fontWeight = FontWeight.Medium),
     titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 22.sp else 21.sp, fontWeight = FontWeight.Medium),
-    titleMedium = TextStyle(fontFamily = FontFamily.Serif, fontSize = if (large) 18.sp else 17.sp, fontWeight = FontWeight.Medium),
+    titleMedium = TextStyle(fontFamily = LedgerHeading, fontSize = if (large) 19.sp else 18.sp, fontWeight = FontWeight.Normal),
     bodyLarge = TextStyle(fontSize = if (large) 18.sp else 16.sp),
     bodyMedium = TextStyle(fontSize = if (large) 15.sp else 14.sp),
     labelLarge = TextStyle(fontSize = if (large) 16.sp else 14.sp, fontWeight = FontWeight.Medium),

@@ -39,11 +39,13 @@ internal fun Snapshot.lastWeek(category: String, day: LocalDate) = List(7) { ind
 internal fun Snapshot.otherSpend(span: Span, pinned: List<String>) =
     spend.filterNot { it.category in pinned }.usage(span)
 
+internal fun DailyGuide.freeBalance(remaining: Long) = (remaining.coerceAtLeast(0) - reserved).coerceAtLeast(0)
+
 internal data class TodayFigures(val spent: Long, val available: Long?, val estimated: Boolean)
 
 internal fun Snapshot.todayFigures(day: LocalDate, totals: MonthlyTotals, guide: DailyGuide): TodayFigures {
     val spent = spend.usage(Span(day))
-    val free = totals.remaining?.let { (it.coerceAtLeast(0) - guide.reserved).coerceAtLeast(0) }
+    val free = totals.remaining?.let(guide::freeBalance)
     val daily = guide.daily
     val available = when {
         daily != null -> daily.coerceIn(0, free ?: Long.MAX_VALUE)
