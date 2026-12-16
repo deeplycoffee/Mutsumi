@@ -264,6 +264,8 @@ class NavigationTest {
             find("设置  ›")
             click("统计")
             find("数字表")
+            // The toolbar appears before the report finishes updating the accessibility tree.
+            automation.waitForIdle(150, 5000)
             click("设置")
             find("隐私模式")
             click("流水")

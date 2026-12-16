@@ -209,8 +209,8 @@ internal fun WeatherSummary(sky: WeatherNow, display: Display) {
     val summary = (if (sky.cached) "约 " else "") + label + "  ${sky.current.degrees}°"
     Row(Modifier.clickable(onClickLabel = "逐小时天气") { expanded = true }.heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SkyIcon(sky.current.sky,Color.White,21.dp)
-        Text(summary,color = Color.White,style = MaterialTheme.typography.titleMedium)
+        SkyIcon(sky.current.sky,MaterialTheme.colorScheme.primary,18.dp)
+        Text(summary,color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.labelMedium)
     }
     if (expanded) AlertDialog(onDismissRequest = { expanded = false },title = { Text(sky.city.name) },text = {
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -248,7 +248,7 @@ private fun WeatherBanner(sky: WeatherNow, display: Display) {
         WeatherSky(Modifier.matchParentSize(), localHour !in 6..17, sky.current.sky)
         if (display.chibi) {
             val pose = Modifier.align(Alignment.BottomEnd).fillMaxWidth(.48f).aspectRatio(1f)
-                .offset(y = if (action != null && !alternate) 12.dp else 0.dp)
+                .padding(bottom = 4.dp)
             if (action != null && !alternate) SceneArt(display,pose,action)
             else Chibi(line.pose,pose,display.stage)
         }
@@ -260,8 +260,8 @@ private fun WeatherBanner(sky: WeatherNow, display: Display) {
                 Text(line.text.substringAfter("°C。"),Modifier.padding(top = 8.dp),style = MaterialTheme.typography.bodyMedium)
             }
         }
-        HorizontalDivider(Modifier.align(Alignment.BottomCenter))
     }
+    HorizontalDivider()
 }
 
 @Composable

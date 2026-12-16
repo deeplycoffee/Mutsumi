@@ -37,6 +37,20 @@ class MonthlyTest {
         ZonedDateTime.parse("${date}T12:00:00+08:00[Asia/Hong_Kong]")
     }
 
+    @Test fun homeDailySpendingIncludesPreviousPeriodWithoutPlans() = fixture { db ->
+        val calendar = BillingCalendar(10)
+        val day = LocalDate.parse("2026-12-12")
+        val writer = writer(db,day.toString())
+        for (offset in 0..6) {
+            val date = day.minusDays(offset.toLong())
+            writer.save(Request("meal-$offset",Kind.EXPENSE,Money.parse("12"),category = "food",date = date))
+        }
+        val summary = db.insights(calendar.periodOf(day), summaryOnly = true, calendar = calendar).first()
+        assertTrue(summary.rows.isEmpty())
+        assertEquals(8400L,summary.spend.usage(Span(day.minusDays(6),day),"food"))
+        assertEquals(3600L,summary.spend.usage(calendar.periodOf(day),"food"))
+    }
+
     @Test fun albumMatchesEachPeriodAndRedactsBeforeRendering() = fixture { db ->
         val writer = writer(db,"2026-12-31")
         val calendar = BillingCalendar(15)

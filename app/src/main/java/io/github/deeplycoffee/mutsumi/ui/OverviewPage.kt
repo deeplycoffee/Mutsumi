@@ -117,7 +117,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
         LazyColumn(Modifier.fillMaxSize().nestedScroll(pull), state = list, contentPadding = PaddingValues(bottom = Section)) {
             if (filter == null) {
                 item {
-                    MonthCover(model, month, current, data?.totals, display, calendar.span(month).takeIf { calendar.payday != 1 }?.label(),
+                    MonthCover(model, month, current, data?.totals, display,
                         bookName = if (display.privateMode) "账本" else model.bookName,
                         currency = model.selection.currency, choose = { if (!display.privateMode) picking = true },
                         change = { selected = it.toString() },
@@ -149,6 +149,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                     if (filter == null) item {
                         if (model.selection.personalCny && month == current) InstantDeck(model, live, Modifier.padding(horizontal = Margin).padding(top = 12.dp))
                         HomeLimits(model, month, data.totals) { due -> if (due) bills = true else planning = true }
+                        HorizontalDivider(Modifier.padding(horizontal = Margin), thickness = .5.dp)
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("最近流水", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.titleMedium)
@@ -173,7 +174,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
 }
 
 @Composable
-internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean, edit: () -> Unit) {
+internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean, payday: Int, edit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val remaining = totals.remaining
     val limit = totals.limit
@@ -184,15 +185,15 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
         else -> colors.primary
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = Margin)
-        .clickable(onClickLabel = "调整预算",onClick = edit).padding(vertical = 13.dp)) {
+        .clickable(onClickLabel = "调整预算",onClick = edit).padding(vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(when {
                 remaining == null -> "本月预算"
-                summed -> "分类合计 · 剩余"
+                summed -> "分类预算剩余"
                 else -> "预算剩余"
             },Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
-            Text(if (remaining == null) "设置预算  ›" else "调整预算  ›",
-                color = colors.primary, style = MaterialTheme.typography.labelLarge)
+            Text("每月 ${payday} 日起",
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         if (remaining == null || limit == null) {
             Text("按自己的计划设置额度，与收入分开计算",Modifier.padding(top = 5.dp),
@@ -203,28 +204,27 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
 
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
             Text(amount,Modifier.weight(1f),color = if (over) colors.error else colors.primary,
-                style = AmountStyle.copy(fontSize = if (amount.length > 11) 21.sp else 30.sp))
-            if (!hidden) Text("总额 ${funds(limit,false)}",Modifier.widthIn(max = 134.dp),
-                style = MaterialTheme.typography.labelMedium,color = colors.onSurfaceVariant)
-        }
-        Box(Modifier.fillMaxWidth().heightIn(min = if (hidden) 9.dp else 23.dp)
-            .background(colors.surfaceContainer,CircleShape),contentAlignment = Alignment.CenterStart) {
-            val fraction = if (limit == 0L) 0f else (1f - (totals.fraction ?: 0f)).coerceIn(0f,1f)
-            Box(Modifier.matchParentSize()) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(tint,CircleShape))
-            }
-            if (hidden) return@Box
+                style = AmountStyle.copy(fontFamily = DisplayFigures, fontSize = if (amount.length > 11) 21.sp else 30.sp))
             val share = totals.remainingPercent?.removePrefix("-")
             val used = when {
                 over && share != null -> "超出 $share%"
                 over -> "已超预算"
                 limit == 0L -> "零额度"
                 remaining > limit -> "退款后余 $share%"
-                else -> "剩余 $share%"
+                else -> "$share%"
             }
-            val inside = fraction >= .5f
-            Text(used,Modifier.align(if (inside) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 12.dp),
-                style = MaterialTheme.typography.labelMedium,color = if (!inside) colors.onSurface else if (tint == Amber) sceneInk else colors.onPrimary)
+            if (!hidden) {
+                VerticalDivider(Modifier.height(20.dp))
+                Text(used, Modifier.padding(start = 16.dp).widthIn(max = 124.dp),
+                    style = if (used.first().isDigit()) AmountStyle.copy(fontFamily = DisplayFigures, fontSize = 23.sp)
+                        else MaterialTheme.typography.bodyMedium, color = if (over) colors.error else colors.primary)
+            }
+        }
+        val fraction = if (limit == 0L) 0f else 1f - (totals.fraction ?: 0f)
+        Box(Modifier.fillMaxWidth().height(16.dp).background(colors.surfaceContainer,CircleShape)
+            .progressSemantics(fraction.coerceIn(0f,1f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f,1f)).background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(tint.copy(alpha = .84f), tint)),CircleShape))
         }
     }
 }

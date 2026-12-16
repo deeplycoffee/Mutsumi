@@ -194,9 +194,7 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
     var taps by remember(scene, d.stage) { mutableIntStateOf(0) }
     var tappedAt by remember { mutableLongStateOf(0L) }
     val message = line.text
-    val panel = if (summary == null) Modifier.padding(horizontal = Margin) else Modifier
-        .padding(horizontal = Margin).background(MaterialTheme.colorScheme.surfaceContainer,MaterialTheme.shapes.large)
-        .padding(horizontal = 8.dp)
+    val panel = Modifier.padding(horizontal = Margin)
     Row(panel.fillMaxWidth().heightIn(min = 48.dp)
         .clickable(onClickLabel = if (d.dialogue) "换一句" else "换个动作") {
             val time = android.os.SystemClock.uptimeMillis()
@@ -228,7 +226,7 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
             }
             val sprite = Modifier.size(when {
                 scene == Scene.ENTRY -> 60.dp
-                summary != null -> 78.dp
+                summary != null -> if (roomy()) 110.dp else 98.dp
                 special != null -> 98.dp
                 else -> 84.dp
             }).graphicsLayer {

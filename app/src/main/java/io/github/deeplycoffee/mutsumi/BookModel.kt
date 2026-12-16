@@ -373,6 +373,25 @@ class BookModel(application: Application) : AndroidViewModel(application) {
         invalidateHistory()
     }
 
+    private val homeKey get() = "overview.${selection.book}.${selection.currency}."
+    fun pinnedCategories() = (0..2).mapNotNull { preferences.getString(homeKey + "pin$it", null) }
+    fun pinCategories(ids: List<String>) {
+        val edit = preferences.edit()
+        (0..2).forEach { edit.putString(homeKey + "pin$it", ids.getOrNull(it)) }
+        edit.apply()
+    }
+
+    internal fun categoryWindow(id: String) = Window.entries.find {
+        it.name == preferences.getString(homeKey + "window.$id", null)
+    }
+    internal fun saveWindow(id: String, window: Window) {
+        preferences.edit().putString(homeKey + "window.$id", window.name).apply()
+    }
+
+    var showAvailable: Boolean
+        get() = preferences.getBoolean(homeKey + "available", false)
+        set(value) { preferences.edit().putBoolean(homeKey + "available", value).apply() }
+
     fun insights(span: Span,
                  previous: Span? = null, summaryOnly: Boolean = false) = flow {
         val db = withContext(Dispatchers.IO) { app.database }

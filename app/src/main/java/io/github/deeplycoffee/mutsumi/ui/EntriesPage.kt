@@ -28,8 +28,8 @@ internal fun Cover(artwork: Boolean, compact: Boolean = false,
                    imageId: Int = R.drawable.rain, motion: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val height = with(LocalDensity.current) {
-        val cap = maxOf(150.dp, window.width.toDp() * 0.76f)
-        (window.height.toDp() * 0.36f).coerceIn(150.dp, cap)
+        val cap = maxOf(150.dp, window.width.toDp() * .615f)
+        (window.height.toDp() * .346f).coerceIn(150.dp, cap)
     }
     val minHeight = when {
         !artwork -> 0.dp
@@ -102,8 +102,11 @@ internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
                 Checkbox(checked = selected, onCheckedChange = { onClick?.invoke() }, enabled = onClick != null)
                 Spacer(Modifier.width(4.dp))
             }
-            Icon(painterResource(categoryIcon(entry.category)), null, tint = colors.primary)
-            Spacer(Modifier.width(14.dp))
+            Box(Modifier.size(35.dp).background(Amber.copy(alpha = .14f),androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(categoryIcon(entry.category)), null, Modifier.size(21.dp), tint = colors.onSurface)
+            }
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 val headline = if (!hidden && !transfer && !feeOnly && entry.note.isNotBlank()) entry.note else name
                 Text(if (entry.voided) "已撤销 · $headline" else headline,
@@ -132,7 +135,7 @@ internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
 internal fun MoneyText(value: String, positive: Boolean, modifier: Modifier = Modifier, muted: Boolean = false,
     strike: Boolean = false
 ) {
-    Text(value, modifier, style = AmountStyle.copy(fontSize = if (roomy()) 23.sp else 20.sp), textAlign = TextAlign.End,
+    Text(value, modifier, style = AmountStyle.copy(fontFamily = DisplayFigures,fontSize = if (roomy()) 20.sp else 18.sp), textAlign = TextAlign.End,
         color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant
             else if (positive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         textDecoration = if (strike) TextDecoration.LineThrough else TextDecoration.None)

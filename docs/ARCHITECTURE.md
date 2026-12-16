@@ -139,3 +139,7 @@ M15 第四轮沿用两个模块。BookRoot 中的 BookTabs 统一选中状态和
 
 仍为 app → ledger。app/data/Weather 只接收搜索词或城市坐标，使用系统 HTTPS、JSON 与 Open-Meteo，两域名固定、不跟随跳转。新增 INTERNET，不申请定位，不添加 SDK 或后台任务。ui/WeatherPanel 按 RESUMED 和小时边界更新，手选与离线记账互不依赖。免费服务限非商业用途，发行前复核[条款](https://open-meteo.com/en/terms)与[接口](https://open-meteo.com/en/docs)。
 ui/CharacterPack 在 IO 线程校验本地 ZIP、原子替换，界面按需解码，封面只在内存使用负图号。封面偏好保存主题内键，Q 版按既有语义动作对应。文件约定见 [M15](M15.md)。
+
+### M16.3 / M17.3
+
+app/data/HomeBudget 基于 Snapshot 计算七天支出、其他、均值与今日可用。ui/HomeCategories 处理固定位置、周期选择和下钻。app/src/main/res/font 只打包两份 Bodoni Moda 字形子集，共 7536 字节，许可保存在 assets/licenses。字体来自 Google Fonts 的 ofl/bodonimoda，使用 fontTools 离线固定 opsz 14、数字 wght 465、斜体 wght 430，仅保留金额及 Mortis 所需字符。无新运行依赖。

@@ -141,7 +141,9 @@ fun BookDatabase.insights(span: Span, previous: Span? = null, summaryOnly: Boole
             }
             val limits = totals + dao.plans(book,currency)
             if (summaryOnly) {
-                val days = if (limits.isEmpty()) emptyList() else dao.daily(book,currency,start.toString(), end.toString())
+                // Include completed periods for the home averages, without loading individual entries.
+                val history = minOf(start, calendar.start(calendar.monthOf(span.start).minusMonths(3)))
+                val days = dao.daily(book,currency,history.toString(), end.toString())
                 Snapshot(emptyList(),limits,series,calendar,days.map { Spend(LocalDate.parse(it.day),it.category,it.minor) },
                     recurring().list(book,currency))
             } else Snapshot(dao.lines(book,currency,start.toString(), end.toString()), limits, series, calendar)

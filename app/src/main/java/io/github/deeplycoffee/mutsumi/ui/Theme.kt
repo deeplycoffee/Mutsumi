@@ -18,6 +18,8 @@ internal val Peacock = Color(0xFF286259)
 internal val CoverInk = Color(0xFF163B38)
 internal val Amber = Color(0xFFD8B576)
 internal val Mist = Color(0xFFB8ACCE)
+internal val DisplayFigures = FontFamily(androidx.compose.ui.text.font.Font(io.github.deeplycoffee.mutsumi.R.font.bodoni_numerals))
+internal val MortisLettering = FontFamily(androidx.compose.ui.text.font.Font(io.github.deeplycoffee.mutsumi.R.font.bodoni_italic))
 internal val AmountStyle = TextStyle(
     fontFamily = FontFamily.Serif, fontSize = 34.sp, fontFeatureSettings = "tnum"
 )

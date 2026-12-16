@@ -2,8 +2,10 @@ package io.github.deeplycoffee.mutsumi.ui
 
 import androidx.compose.foundation.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.catch
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.foundation.layout.*
+import kotlinx.coroutines.flow.catch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -253,16 +255,35 @@ internal fun HeatCalendar(report: Breakdown, numbers: Boolean, open: OpenRows) {
 internal fun MerchantRank(model: BookModel, report: Breakdown, open: OpenRows) {
     var all by rememberSaveable { mutableStateOf(false) }
     Column {
+        val rules = if (model.selection.personalCny) remember { model.rules.catch { emit(emptyList()) } }
+            .collectAsState(emptyList()).value.associate { it.merchant to it.category } else emptyMap()
         Text("商家排行",style = MaterialTheme.typography.titleLarge)
         if (report.merchants.isEmpty()) Text("暂无记录")
         report.merchants.take(if (all) Int.MAX_VALUE else 5).forEachIndexed { i, s ->
+            if (i > 0) HorizontalDivider(thickness = .5.dp)
             val label = s.key.ifEmpty { "商家未填写" }
             Row(Modifier.fillMaxWidth().clickable { open(label + "\n" + report.span.label(),s.rows) }
                 .padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
-                Text(if (s.key.isEmpty()) "—" else (i+1).toString().padStart(2,'0'),style = AmountStyle.copy(fontSize = 18.sp),color = MaterialTheme.colorScheme.primary)
-                Text(label,Modifier.weight(1f).padding(horizontal = 12.dp))
+                val categories = s.rows.map { it.groupId }.distinct()
+                val category = categories.singleOrNull()
+                Box(Modifier.size(36.dp).background(Amber.copy(alpha = .14f),androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(androidx.compose.ui.res.painterResource(categoryIcon(category)),null,
+                        Modifier.size(21.dp),tint = MaterialTheme.colorScheme.onSurface)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(label, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    val history = when (val id = category) {
+                        null -> "多分类"
+                        "" -> "未分类"
+                        else -> model.categoryName(id)
+                    }
+                    val rule = rules[s.key]?.takeUnless { it == category }
+                    Text(if (rule == null) history else "$history · 默认 ${model.categoryName(rule)}",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (s.key.isNotBlank() && model.selection.personalCny) MerchantButton(model,s.key)
-                Text(funds(s.amount,false))
+                Text(funds(s.amount,false), style = AmountStyle.copy(fontFamily = DisplayFigures,fontSize = 17.sp))
             }
         }
         if (report.merchants.size > 5) TextButton({ all = !all }) { Text(if (all) "收起" else "查看全部") }
@@ -272,7 +293,7 @@ internal fun MerchantRank(model: BookModel, report: Breakdown, open: OpenRows) {
 @Composable
 internal fun MerchantButton(model: BookModel, shop: String) {
     var edit by remember(shop) { mutableStateOf(false) }
-    TextButton({ edit = true }) { Text("改分类") }
+    IconButton({ edit = true }) { Icon(Icons.Outlined.Edit, "改分类", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) }
     if (!edit) return
     val rules by remember { model.rules.catch { emit(emptyList()) } }.collectAsState(emptyList())
     val current = rules.find { it.merchant == shop }?.category
