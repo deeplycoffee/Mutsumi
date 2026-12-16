@@ -24,6 +24,17 @@ class HomeBudgetTest {
         assertNull(data.todayFigures(day,MonthlyTotals(148,0,null),data.guide(day,emptyList())).available)
     }
 
+    @Test fun otherShareUsesThePeriodAndExcludesRefundOnlyGroups() {
+        val span = calendar.periodOf(day)
+        val data = sample(emptyList(), listOf(
+            Spend(day,"food",300), Spend(day,"game",100), Spend(day,"ride",-50),
+            Spend(span.start.minusDays(1),"other",1000)
+        ))
+        assertEquals(25,data.otherShare(span,listOf("food","ride")))
+        assertEquals(0,data.otherShare(span,listOf("food","game")))
+        assertEquals(0,sample(emptyList(),emptyList()).otherShare(span,emptyList()))
+    }
+
     @Test fun averagesUseClosedPeriodsAndSkipMissingBudgets() {
         val plans = (9..11).map { Plan("food",Cycle.MONTH,day.withMonth(it).withDayOfMonth(1).toString(),100) }
         val data = sample(plans,listOf(40L,110L,60L).mapIndexed { i, used -> Spend(day.withMonth(i+9),"food",used) })

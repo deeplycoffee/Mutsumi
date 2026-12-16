@@ -195,7 +195,14 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
     var tappedAt by remember { mutableLongStateOf(0L) }
     val message = line.text
     val ledge = summary != null && d.chibi
-    val panel = Modifier.padding(horizontal = Margin)
+    val panel = Modifier.padding(horizontal = Margin).then(
+        if (ledge) Modifier.padding(top = 6.dp,bottom = 12.dp)
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(
+                MaterialTheme.colorScheme.surfaceContainer,
+                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .42f)
+            )), MaterialTheme.shapes.large).padding(start = 5.dp,end = 12.dp)
+        else Modifier
+    )
     Row(panel.fillMaxWidth().heightIn(min = 48.dp)
         .clickable(onClickLabel = if (d.dialogue) "换一句" else "换个动作") {
             val time = android.os.SystemClock.uptimeMillis()
@@ -225,9 +232,9 @@ internal fun CompanionLine(d: Display, scene: Scene, expense: Long? = null, rema
                 line.pose == Pose.CHECK && (scene == Scene.REVIEW || scene == Scene.REPORT || scene == Scene.HISTORY) -> SceneAction.AUDIT
                 else -> null
             }
-            val peeking = ledge && (taps == 0 || special == SceneAction.PEEK)
-            val sprite = if (peeking) Modifier.align(Alignment.Bottom).width(if (roomy()) 132.dp else 114.dp)
-                .aspectRatio(1.5f).offset(y = if (d.stage) 2.dp else 7.dp)
+            val peeking = ledge && (special == SceneAction.PEEK || (taps == 0 && special == null && !line.weather))
+            val sprite = if (peeking) Modifier.align(Alignment.Bottom).width(if (roomy()) 116.dp else 96.dp)
+                .aspectRatio(1.5f).offset(y = if (d.stage) 0.dp else 3.dp)
                 else Modifier.size(when {
                 scene == Scene.ENTRY -> 60.dp
                 summary != null -> if (roomy()) 110.dp else 98.dp

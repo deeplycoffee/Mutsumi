@@ -50,7 +50,8 @@ internal fun MonthCover(
         val target = month.plusMonths(delta)
         if (target.year in 1..9998) change(target)
     }
-    val shade = LocalDensity.current.fontScale > 1.25f || expense.length > 9
+    val largeText = LocalDensity.current.fontScale > 1.25f
+    val shade = largeText || expense.length > 9
     val today = LocalDate.now()
     val sky = LocalWeather.current
     val weather = sky?.now
@@ -80,51 +81,54 @@ internal fun MonthCover(
                     val title = buildAnnotatedString {
                         append(label)
                         if (label.startsWith("Mortis")) addStyle(SpanStyle(
-                            fontFamily = MortisLettering, fontSize = 1.34.em,letterSpacing = 0.sp), 0, 6)
+                            fontFamily = FontFamily.Serif, fontSize = 1.06.em, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, letterSpacing = 0.sp), 0, 6)
                     }
                     Text(title, color = Color(0xFFFFFAEF), style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = if (label == "小睦账本" || label == "Mortis账本") BookLettering else FontFamily.Serif,fontWeight = FontWeight.Normal,
-                        fontSize = if (shade) 24.sp else 31.sp,letterSpacing = 1.sp),
+                        fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal,
+                        shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = .28f),Offset(0f,2f),6f),
+                        fontSize = if (largeText) 23.sp else 30.sp, lineHeight = 38.sp, letterSpacing = 1.5.sp),
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     CoverFlourish()
                 }
             }
-            if (showWeather) {
-                if (weather != null) WeatherSummary(weather, display)
-                else Row(Modifier.heightIn(min = 36.dp),verticalAlignment = Alignment.CenterVertically) {
-                    SkyIcon(manual.orEmpty(),Color.White,18.dp)
-                    Text("  $manual",color = Color.White,style = MaterialTheme.typography.bodyMedium)
-                }
-            } else if (art != null) Spacer(Modifier.height(if (roomy()) 25.dp else 13.dp))
-            Row(Modifier.clickable(onClickLabel = "选择月份") { calendar = true }.heightIn(min = if (showWeather) 26.dp else 36.dp),
+            if (art != null && !display.privateMode) Spacer(Modifier.height(if (showWeather) 17.dp else 31.dp))
+            Row(Modifier.clickable(onClickLabel = "选择月份") { calendar = true }.heightIn(min = 40.dp),
                 verticalAlignment = Alignment.Bottom) {
-                val date = if (month == current) "本期" else "${month.year} 年 ${month.monthValue} 月"
+                val date = if (month == current) "${month.monthValue} 月" else "${month.year} 年 ${month.monthValue} 月"
                 Text(date, color = Color.White,
                     modifier = Modifier.semantics { contentDescription = "${month.year} 年 ${month.monthValue} 月" },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = LedgerHeading, fontSize = 16.sp, letterSpacing = .6.sp))
-                if (!display.folded) Text("净支出", Modifier.clearAndSetSemantics { },
-                    color = Color.White.copy(alpha = .9f),style = MaterialTheme.typography.bodyMedium.copy(fontFamily = LedgerHeading, fontSize = 16.sp, letterSpacing = .6.sp))
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 17.sp, letterSpacing = .6.sp))
+                if (!display.folded) Text("  ·  净支出", Modifier.clearAndSetSemantics { },
+                    color = Color.White.copy(alpha = .9f),style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 17.sp, letterSpacing = .6.sp))
             }
             if (display.folded) {
                 Text("净支出  $expense",color = Color.White,
                     modifier = Modifier.clickable { open(Detail.All) }.heightIn(min = 48.dp))
             } else {
                 Column(Modifier.clickable(enabled = totals != null) { open(Detail.Expense) }
-                    .semantics { contentDescription = "净支出" }.heightIn(min = 48.dp)) {
+                    .semantics { contentDescription = "净支出" }.heightIn(min = 48.dp).padding(top = 3.dp)) {
                     Text(buildAnnotatedString {
                         append(expense)
-                        val small = SpanStyle(fontSize = .64.em)
+                        val small = SpanStyle(fontSize = .68.em)
                         if (expense.startsWith("¥") || expense.startsWith("￥")) addStyle(small,0,1)
                         val dot = expense.lastIndexOf('.')
                         if (dot > 0) addStyle(small,dot,expense.length)
                     },color = Color.White,style = AmountStyle.copy(
-                        fontFamily = DisplayFigures, letterSpacing = (-.55).sp, fontFeatureSettings = "pnum",
+                        fontFamily = DisplayFigures, letterSpacing = (-.25).sp, fontFeatureSettings = "pnum",
                         fontSize = when {
                             expense.length > 10 -> 22.sp
                             shade -> 28.sp
-                            roomy() -> 38.sp
-                            else -> 35.sp
+                            roomy() -> 43.sp
+                            else -> 39.sp
                         }))
+                }
+            }
+            if (showWeather) {
+                Spacer(Modifier.height(6.dp))
+                if (weather != null) WeatherSummary(weather, display)
+                else Row(Modifier.heightIn(min = 36.dp),verticalAlignment = Alignment.CenterVertically) {
+                    SkyIcon(manual.orEmpty(),Color.White,18.dp)
+                    Text("  $manual",color = Color.White,style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

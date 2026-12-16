@@ -385,10 +385,11 @@ class BookModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val homeKey get() = "overview.${selection.book}.${selection.currency}."
-    fun pinnedCategories() = (0..2).mapNotNull { preferences.getString(homeKey + "pin$it", null) }
+    internal val maxHomeCategories = 6
+    fun pinnedCategories() = (0 until maxHomeCategories).mapNotNull { preferences.getString(homeKey + "pin$it", null) }
     fun pinCategories(ids: List<String>) {
         val edit = preferences.edit()
-        (0..2).forEach { edit.putString(homeKey + "pin$it", ids.getOrNull(it)) }
+        (0 until maxHomeCategories).forEach { edit.putString(homeKey + "pin$it", ids.getOrNull(it)) }
         edit.apply()
     }
 

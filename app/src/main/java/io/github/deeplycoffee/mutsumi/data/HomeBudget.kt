@@ -39,6 +39,11 @@ internal fun Snapshot.lastWeek(category: String, day: LocalDate) = List(7) { ind
 internal fun Snapshot.otherSpend(span: Span, pinned: List<String>) =
     spend.filterNot { it.category in pinned }.usage(span)
 
+internal fun Snapshot.otherShare(span: Span, pinned: List<String>): Int {
+    val other = otherSpend(span,pinned)
+    return categoryPercentages(listOf(other) + pinned.map { spend.usage(span,it) }).first()
+}
+
 internal fun DailyGuide.freeBalance(remaining: Long) = (remaining.coerceAtLeast(0) - reserved).coerceAtLeast(0)
 
 internal data class TodayFigures(val spent: Long, val available: Long?, val estimated: Boolean)

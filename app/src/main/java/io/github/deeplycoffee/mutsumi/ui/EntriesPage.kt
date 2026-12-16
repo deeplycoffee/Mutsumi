@@ -28,8 +28,8 @@ internal fun Cover(artwork: Boolean, compact: Boolean = false,
                    imageId: Int = R.drawable.rain, motion: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val height = with(LocalDensity.current) {
-        val cap = maxOf(150.dp, window.width.toDp() * .555f)
-        (window.height.toDp() * .306f).coerceIn(150.dp, cap)
+        val cap = maxOf(150.dp, window.width.toDp() * .635f)
+        (window.height.toDp() * .34f).coerceIn(150.dp, cap)
     }
     val minHeight = when {
         !artwork -> 0.dp
@@ -59,7 +59,7 @@ private val clock = DateTimeFormatter.ofPattern("HH:mm")
 @Composable
 internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
     choices: List<Choice> = emptyList(), expenseDetail: Boolean = false,
-    selectionMode: Boolean = false, selected: Boolean = false, onClick: (() -> Unit)? = null
+    selectionMode: Boolean = false, selected: Boolean = false, home: Boolean = false, onClick: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val (label, sign) = when (entry.kind) {
@@ -102,9 +102,10 @@ internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
                 Checkbox(checked = selected, onCheckedChange = { onClick?.invoke() }, enabled = onClick != null)
                 Spacer(Modifier.width(4.dp))
             }
-            Box(Modifier.size(35.dp).background(Amber.copy(alpha = .14f),androidx.compose.foundation.shape.CircleShape),
+            Box(if (home) Modifier.size(30.dp) else Modifier.size(35.dp)
+                .background(Amber.copy(alpha = .14f),androidx.compose.foundation.shape.CircleShape),
                 contentAlignment = Alignment.Center) {
-                Icon(painterResource(categoryIcon(entry.category)), null, Modifier.size(21.dp), tint = colors.onSurface)
+                Icon(painterResource(categoryIcon(entry.category)), null, Modifier.size(if (home) 25.dp else 21.dp), tint = if (home) colors.primary else colors.onSurface)
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -121,7 +122,7 @@ internal fun TransactionRow(entry: EntryRow, hidden: Boolean, showDate: Boolean,
                 }
                 if (!hidden && transfer && entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
                 Text(if (showDate) "${entry.bookDate}  $time" else if (headline == name) time else "$name  ·  $time",
-                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    style = if (home) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             if (!separate) MoneyText(amount, sign == "+", muted = entry.voided, strike = entry.voided)
         }

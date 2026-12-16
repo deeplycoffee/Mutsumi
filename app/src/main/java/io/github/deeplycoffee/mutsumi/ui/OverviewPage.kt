@@ -156,7 +156,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                         HorizontalDivider(Modifier.padding(horizontal = Margin), thickness = .5.dp)
                         Row(Modifier.fillMaxWidth().padding(horizontal = Margin),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (showRows) "最近流水" else "当月流水", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.titleMedium)
+                            Text(if (showRows) "最近流水" else "当月流水", Modifier.weight(1f).padding(vertical = 10.dp), style = HomeHeading)
                             if (model.selection.personalCny && pending > 0 && model.shows(HomeSection.PENDING)) TextButton(onClick = { reviewing = true }, colors = ButtonDefaults.textButtonColors(containerColor = Amber.copy(.18f))) { Text("待确认 $pending 项") }
                             TextButton(onClick = { detail = Detail.All }) { Text("全部  ›") }
                         }
@@ -166,7 +166,7 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
                     }
                     if (showRows) items(data.latest.take(count), key = { it.id }) { row ->
                         TransactionRow(row, display.privateMode, true, model.choices, filter == Detail.Expense,
-                            onClick = if (display.privateMode) null else ({ entry = row }))
+                            home = filter == null, onClick = if (display.privateMode) null else ({ entry = row }))
                     }
                     if (more) item {
                         TextButton(onClick = { count += if (filter == null) 5 else 50 }, modifier = Modifier.fillMaxWidth()) { Text(if (filter == null) "继续上滑 · 再看五笔" else "加载更多") }
@@ -176,6 +176,10 @@ internal fun OverviewPage(model: BookModel, scroll: LazyListState) {
         }
     }
 }
+
+internal val HomeHeading @Composable get() = MaterialTheme.typography.titleMedium.copy(
+    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif, fontSize = 19.sp
+)
 
 @Composable
 internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean, payday: Int,
@@ -211,9 +215,9 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
                 remaining == null -> "本月预算"
                 summed -> "分类预算剩余"
                 else -> "预算剩余"
-            },Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
-            Text("每月 ${payday} 日起",
-                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            },Modifier.weight(1f),style = HomeHeading)
+            Text("每月 ${payday} 日起  ·  " + (if (limit == null) "设置预算" else "调整预算") + " ›",
+                color = colors.primary, style = MaterialTheme.typography.bodyMedium)
         }
         if (remaining == null || limit == null) {
             Text("按自己的计划设置额度，与收入分开计算",Modifier.padding(top = 5.dp),
@@ -221,33 +225,45 @@ internal fun BudgetMeter(totals: MonthlyTotals, hidden: Boolean, summed: Boolean
             return@Column
         }
         val amount = funds(remaining,hidden)
-
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),verticalAlignment = Alignment.CenterVertically) {
+        val total = funds(limit,hidden)
+        val stack = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.18f ||
+            amount.length + total.length > 21
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp),verticalAlignment = Alignment.CenterVertically) {
             Text(amount,Modifier.weight(1f),color = if (over) colors.error else colors.primary,
-                style = AmountStyle.copy(fontFamily = DisplayFigures, fontSize = if (amount.length > 11) 21.sp else 30.sp))
-            val share = totals.remainingPercent?.removePrefix("-")
-            val used = when {
-                over && share != null -> "超出 $share%"
-                over -> "已超预算"
-                limit == 0L -> "零额度"
-                remaining > limit -> "退款后余 $share%"
-                else -> "$share%"
-            }
-            if (!hidden) {
-                VerticalDivider(Modifier.height(20.dp))
-                Text(used, Modifier.clickable(onClickLabel = "预算明细") { explain = true }.padding(start = 16.dp).widthIn(max = 124.dp),
-                    style = if (used.first().isDigit()) AmountStyle.copy(fontFamily = DisplayFigures, fontSize = 23.sp)
-                        else MaterialTheme.typography.bodyMedium, color = if (over) colors.error else colors.primary)
-            }
+                style = AmountStyle.copy(fontFamily = DisplayFigures, fontSize = if (amount.length > 11) 22.sp else 32.sp))
+            if (!hidden && !stack) Text("总额 $total",style = MaterialTheme.typography.bodyMedium,color = colors.onSurfaceVariant)
+        }
+        if (!hidden && stack) Text("总额 $total",style = MaterialTheme.typography.bodyMedium,color = colors.onSurfaceVariant)
+        val share = totals.remainingPercent?.removePrefix("-")
+        val label = when {
+            hidden -> ""
+            over && share != null -> "超出 $share%"
+            over -> "已超预算"
+            limit == 0L -> "零额度"
+            remaining > limit -> "退款后余 $share%"
+            else -> "剩余 $share%"
         }
         val fraction = if (limit == 0L) 0f else 1f - (totals.fraction ?: 0f)
-        Box(Modifier.fillMaxWidth().height(16.dp).background(colors.surfaceContainer,CircleShape)
-            .progressSemantics(fraction.coerceIn(0f,1f))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f,1f)).background(
-                androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(tint.copy(alpha = .84f), tint)),CircleShape))
-            if (guide != null) Box(Modifier.fillMaxWidth(guide.days.toFloat() / days).fillMaxHeight()) {
-                VerticalDivider(Modifier.align(Alignment.CenterEnd), thickness = 2.dp, color = colors.onSurface.copy(alpha = .58f))
+        val filledLabel = fraction >= .5f
+        Box(Modifier.fillMaxWidth().clickable(enabled = !hidden,onClickLabel = "预算明细") { explain = true }
+            .padding(top = 10.dp,bottom = 6.dp).progressSemantics(fraction)
+            .background(colors.surfaceContainer,CircleShape),
+            contentAlignment = if (filledLabel) Alignment.CenterStart else Alignment.CenterEnd) {
+            Box(Modifier.matchParentSize()) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(tint, tint.copy(alpha = .88f))),CircleShape))
+                if (guide != null) Box(Modifier.fillMaxWidth(guide.days.toFloat() / days).fillMaxHeight()) {
+                    VerticalDivider(Modifier.align(Alignment.CenterEnd).padding(vertical = 4.dp),
+                        thickness = 1.dp, color = colors.onSurface.copy(alpha = .38f))
+                }
             }
+            Text(label, Modifier.padding(horizontal = 14.dp,vertical = 3.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = when {
+                    over -> colors.error
+                    filledLabel -> colors.onPrimary
+                    else -> colors.onSurface
+                })
         }
     }
 }

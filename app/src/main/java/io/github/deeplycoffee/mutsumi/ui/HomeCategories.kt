@@ -28,47 +28,66 @@ private val Window.label get() = when (this) {
 }
 
 @Composable
+private fun SlimBar(fraction: Float, tint: androidx.compose.ui.graphics.Color) {
+    val track = MaterialTheme.colorScheme.surfaceContainer
+    Box(Modifier.fillMaxWidth().height(5.dp).background(track,MaterialTheme.shapes.medium)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f,1f)).background(tint,MaterialTheme.shapes.medium))
+    }
+}
+
+@Composable
 private fun CategoryLine(id: String, name: String, period: Window, item: Allowance?, selected: Boolean,
-                         hidden: Boolean, select: () -> Unit, change: (Window) -> Unit) {
+                         hidden: Boolean, today: String?, select: () -> Unit, change: (Window) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val tint = if (item == null) colors.outline else allowanceTint(item)
     val label = if (item == null) "未设额度" else balance(item.left)
-    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f ||
-        label.length > 10 || name.length > 4
+    val share = item?.remainingPercent?.removePrefix("-")
+    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f ||
+        label.length > 10 || name.length > 4 || (share?.length ?: 0) > 5
     var menu by remember { mutableStateOf(false) }
-    val meter: @Composable RowScope.() -> Unit = {
-        val fraction = if (item == null || item.left <= 0) 0f else (1f - item.fraction).coerceIn(0f,1f)
-        Box(Modifier.weight(1f).height(8.dp).background(colors.outlineVariant.copy(alpha = .56f),MaterialTheme.shapes.medium)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(tint,MaterialTheme.shapes.medium))
-        }
-        if (!hidden) Text(buildAnnotatedString {
+    val amount: @Composable () -> Unit = {
+        Text(buildAnnotatedString {
             append(label)
-            if (item != null) addStyle(SpanStyle(fontFamily = DisplayFigures),label.indexOf(' ') + 1,label.length)
-        }, Modifier.widthIn(min = 85.dp).padding(start = 8.dp),textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            color = if (item == null) colors.onSurfaceVariant else if (item.left < 0) colors.error else colors.primary,
+            if (item != null) {
+                addStyle(SpanStyle(fontFamily = DisplayFigures),label.indexOf(' ') + 1,label.length)
+                if (share != null) {
+                    val end = length
+                    append("  ·  $share%")
+                    addStyle(SpanStyle(fontSize = 15.sp),end,length)
+                }
+            }
+        }, color = if (item == null) colors.onSurfaceVariant else if (item.left < 0) colors.error else colors.onSurface,
             style = MaterialTheme.typography.bodyLarge)
     }
-    Column(Modifier.fillMaxWidth().clickable(enabled = !hidden,onClickLabel = "查看$name 近七天支出", onClick = select)) {
-        Row(Modifier.heightIn(min = 52.dp),verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().clickable(enabled = !hidden,onClickLabel = "查看$name 近七天支出", onClick = select)
+        .padding(bottom = 13.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp),verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(categoryIcon(id)),null,Modifier.size(23.dp),tint = colors.primary)
-            Text(name, if (stacked) Modifier.weight(1f).padding(start = 8.dp) else Modifier.padding(start = 7.dp).widthIn(min = 37.dp),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
-                color = if (selected) colors.primary else colors.onSurface)
-            Box(Modifier.padding(horizontal = 7.dp)) {
-                Text(period.label + " ▾", Modifier.clickable(enabled = !hidden,onClickLabel = "切换$name 周期") { menu = true }
-                    .padding(vertical = 9.dp).border(.7.dp,colors.outlineVariant,androidx.compose.foundation.shape.CircleShape)
-                    .padding(horizontal = 9.dp,vertical = 3.dp),style = MaterialTheme.typography.labelMedium)
-                DropdownMenu(menu,{ menu = false }) {
-                    Window.entries.forEach { option ->
-                        DropdownMenuItem(text = { Text(option.label) },onClick = { change(option); menu = false })
+            Row(Modifier.weight(1f),verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f,fill = false).padding(start = 8.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (selected) colors.primary else colors.onSurface)
+                Box {
+                    Text(period.label + " ▾", Modifier.clickable(enabled = !hidden,onClickLabel = "切换$name 周期") { menu = true }
+                        .padding(horizontal = 10.dp,vertical = 11.dp),color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium)
+                    DropdownMenu(menu,{ menu = false }) {
+                        Window.entries.forEach { option ->
+                            DropdownMenuItem(text = { Text(option.label) },onClick = { change(option); menu = false })
+                        }
                     }
                 }
             }
-            if (!stacked) meter()
+            if (!hidden && !stacked) amount()
         }
-        if (stacked) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp),verticalAlignment = Alignment.CenterVertically) { meter() }
+        if (stacked && !hidden) {
+            amount()
+            Spacer(Modifier.height(6.dp))
+        }
+        if (item != null) SlimBar(if (item.left <= 0) 0f else 1f - item.fraction,tint)
+        if (today != null) Text(today,Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.bodyMedium,color = colors.onSurfaceVariant)
     }
-    HorizontalDivider(thickness = .5.dp)
 }
 
 @Composable
@@ -96,14 +115,21 @@ internal fun HomeCategories(model: BookModel, data: Snapshot, limits: List<Allow
         HorizontalDivider(thickness = .5.dp)
         if (model.shows(HomeSection.CATEGORIES)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("分类余量",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+                Text("分类余量",Modifier.weight(1f),style = HomeHeading)
                 if (!hidden) TextButton({ managing = true }) { Text("管理") }
                 TextButton(budget) { Text("全部预算",style = MaterialTheme.typography.bodyMedium) }
             }
             ids.forEach { id -> key(id) {
                 val window = period(id)
                 val limit = limits.find { it.category == id && window.matches(it.cycle) }
-                CategoryLine(id,model.categoryName(id),window,limit,focus == id,hidden,
+                val pace = remember(data,limit,day,hidden) {
+                    if (!hidden && limit != null) data.pace(limit,day).lastOrNull() else null
+                }
+                val caption = if (hidden) null else if (day == LocalDate.now()) {
+                    val spent = pace?.spent ?: data.spend.usage(Span(day),id)
+                    "今日净支出 " + funds(spent,false) + (pace?.let { "  ·  还可用 " + funds(it.available,false) } ?: "")
+                } else window.label + "净支出 " + funds(data.spend.usage(window.span(day,data.calendar),id),false)
+                CategoryLine(id,model.categoryName(id),window,limit,focus == id,hidden,caption,
                     select = { focus = id.takeUnless { it == focus } }) { option ->
                     windows[id] = option
                     model.saveWindow(id,option)
@@ -112,16 +138,24 @@ internal fun HomeCategories(model: BookModel, data: Snapshot, limits: List<Allow
                     CategoryTrend(model,data,day,id,window,limit)
                 }
             } }
-            if (ids.isEmpty() && !hidden) Text("在管理中固定常用分类，最多三项。", style = MaterialTheme.typography.bodyMedium)
+            if (ids.isEmpty() && !hidden) Text("在管理中固定常用分类，最多 ${model.maxHomeCategories} 项。", style = MaterialTheme.typography.bodyMedium)
         }
         if (!hidden && model.shows(HomeSection.OTHER)) {
             var other by remember { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth().clickable { other = true }.heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("其他",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
-                Text("本期净支出 " + funds(data.otherSpend(span,ids),false) + "  ›", style = MaterialTheme.typography.bodyMedium)
+            val share = remember(data,span,ids) { data.otherShare(span,ids) }
+            Column(Modifier.fillMaxWidth().clickable { other = true }.padding(bottom = 12.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp),verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(io.github.deeplycoffee.mutsumi.R.drawable.ic_ledgers),null,
+                        Modifier.size(22.dp), tint = colors.primary)
+                    Text("其他",Modifier.weight(1f).padding(start = 9.dp),style = MaterialTheme.typography.bodyLarge)
+                    Text(funds(data.otherSpend(span,ids),false) + "  ›",style = AmountStyle.copy(
+                        fontSize = 17.sp,fontFamily = DisplayFigures))
+                }
+                SlimBar(share / 100f,colors.onSurfaceVariant)
+                val daily = if (day == LocalDate.now()) "今日净支出 " + funds(data.otherSpend(Span(day),ids),false) + "  ·  " else ""
+                Text(daily + "占本期支出 $share%", Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodyMedium,color = colors.onSurfaceVariant)
             }
-            HorizontalDivider(thickness = .5.dp)
             if (other) WithInsights(model,span) { detail ->
                 val groups = remember(detail,ids) { detail.breakdown(span).categories.filterNot { it.key in ids } }
                 OtherCategories(model,span,groups) { other = false }
@@ -160,10 +194,10 @@ private fun PinPicker(model: BookModel, choices: List<Choice>, ids: List<String>
     var selected by remember { mutableStateOf(ids) }
     AlertDialog(onDismissRequest = close, title = { Text("首页常用分类") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("按勾选顺序排列，最多三项。其余支出汇入「其他」。",style = MaterialTheme.typography.bodyMedium)
+            Text("按勾选顺序排列，最多 ${model.maxHomeCategories} 项。其余支出汇入「其他」。",style = MaterialTheme.typography.bodyMedium)
             choices.forEach { choice ->
                 val index = selected.indexOf(choice.id)
-                val enabled = index >= 0 || selected.size < 3
+                val enabled = index >= 0 || selected.size < model.maxHomeCategories
                 Row(Modifier.fillMaxWidth().clickable(enabled = enabled) {
                     selected = if (index >= 0) selected - choice.id else selected + choice.id
                 }.heightIn(min = 48.dp),verticalAlignment = Alignment.CenterVertically) {
@@ -172,7 +206,7 @@ private fun PinPicker(model: BookModel, choices: List<Choice>, ids: List<String>
                     if (index >= 0) Text((index + 1).toString(),color = MaterialTheme.colorScheme.primary)
                 }
             }
-            AddCategory(model,Group.EXPENSE) { if (selected.size < 3) selected = selected + it }
+            AddCategory(model,Group.EXPENSE) { if (selected.size < model.maxHomeCategories) selected = selected + it }
             TextButton({ save(emptyList()) }) { Text("恢复按预算压力排序") }
         }
     },confirmButton = { TextButton({ save(selected) }, enabled = selected.isNotEmpty()) { Text("保存") } },
