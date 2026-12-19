@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="../M166/style.css"><link rel="stylesheet" href="atelier.css">
+<div id="modes"></div><div id="links"></div><main></main>
+<script src="../M166/preview.js"></script><script src="atelier.js"></script>
+<script>
+const errors=[]
+for(const width of [388,320]){
+ Array.from(main.children).forEach((frame,i)=>{
+  const el=frame.querySelector('article')
+  frame.style.width=width+'px'
+  function verify(){
+   for(const block of el.querySelectorAll('.scroll,.block,.song,.summary,.plot,.sheet,.heroValue,.branch,.headline')){
+    if(block.scrollWidth>block.clientWidth+1)errors.push([width,i,block.className])
+   }
+  }
+  const find=a=>el.querySelector('[data-a="'+a+'"]')
+  const press=a=>{if(!find(a))throw Error(a);find(a).dispatchEvent(new MouseEvent('click',{bubbles:true}));verify()}
+  const expect=t=>{if(!el.textContent.includes(t))throw Error(t)}
+  try{
+   verify()
+   expect(['97.00','37.1%','190.50','1,364.00'][i])
+   press('其他');expect('54.2%');press('cat0');expect('光影影院');press('back');press('close')
+   if(!i){press('bar18');expect('山茶食堂');press('page0')}
+   press('天气');expect('杭州');press('close');press('art');press('talk')
+   press('page2');press('key7');expect('7');press('close')
+   press('page3');press('report3');expect('236.00');press('close')
+   press('page4');press('主题与陪伴');press('关闭陪伴');press('page0')
+   if(find('talk')||find('天气'))throw Error('off')
+   press('hide');if(find('其他')||el.textContent.includes('636.00'))throw Error('privacy')
+   press('hide');press('page4');press('主题与陪伴');press('陪伴强度');press('page0')
+  }catch(e){errors.push([width,i,e.message])}
+ })
+}
+document.body.textContent=errors.length?errors.join(' | '):'PASS 4 x 2'
+</script>
