@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>预览交互检查</title>
+<div id="modes"></div><main></main>
+<script src="preview.js"></script>
+<script>
+const errors=[]
+for(let mode=1;mode<=3;mode++){
+ try{
+ show(mode)
+ const el=document.querySelector('article')
+ const find=a=>el.querySelector('[data-a="'+a+'"]')
+ const press=a=>{if(!find(a))throw Error(a);find(a).click()}
+ const expect=t=>{if(!el.textContent.includes(t))throw Error(t)}
+ press('其他');expect('54.2%');expect('236.00')
+ press('cat0');expect('光影影院');press('back');press('otherAll');expect('旧雨书店');press('close')
+ press('天气');expect('杭州');press('close');press('talk');expect('三笔')
+ press('page1');press('day19');expect('地铁');press('page3');press('report3');expect('未固定分类');press('close')
+ press('page2');press('key3');press('key6');press('key.');press('key5');expect('36.5');press('close')
+ press('page4');press('主题与陪伴');press('关闭陪伴');press('page0')
+ if(find('talk')||find('天气'))throw Error('companion')
+ press('hide');if(find('其他')||el.textContent.includes('636.00'))throw Error('privacy')
+ press('page3');expect('已隐藏报表')
+ }catch(e){errors.push(mode+' '+e.message)}
+}
+document.body.textContent=errors.length?errors.join(', '):'PASS 3 themes'
+</script>
